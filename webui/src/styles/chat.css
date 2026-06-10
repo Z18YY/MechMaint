@@ -1,0 +1,249 @@
+  .chat-body {
+    @apply relative flex min-h-0 flex-1 flex-col overflow-x-hidden;
+  }
+
+  .messages-pane {
+    @apply min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-transparent py-5;
+    padding-inline: clamp(1rem, 3.2vw, 3.75rem);
+  }
+
+  .message-stack {
+    @apply mx-auto flex w-full max-w-[1000px] min-w-0 flex-col gap-6 pb-6;
+  }
+
+  .welcome-card {
+    @apply mx-auto mt-[7vh] max-w-4xl overflow-hidden rounded-[1.8rem] border border-line/70 bg-paper/85 p-7 shadow-imperial;
+  }
+
+  .welcome-layout {
+    @apply grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_180px];
+  }
+
+  .welcome-hero {
+    @apply mx-auto w-40 opacity-95 drop-shadow-xl md:w-44;
+  }
+
+  .welcome-card h1 {
+    @apply font-display text-5xl font-black leading-tight text-ink;
+  }
+
+  .welcome-card p {
+    @apply mt-4 text-base leading-8 text-muted;
+  }
+
+  .message-row {
+    @apply relative flex w-full min-w-0 items-start gap-3.5;
+    container-type: inline-size;
+  }
+
+  .message-row.assistant {
+    padding-left: clamp(0rem, 2vw, 2.5rem);
+  }
+
+  .message-row.user {
+    @apply justify-end;
+    padding-right: clamp(0rem, 2vw, 2.5rem);
+  }
+
+  .message-row.scheduler-trigger {
+    @apply justify-center;
+  }
+
+  .message-row.user .avatar {
+    @apply order-2;
+  }
+
+  .message-cluster {
+    @apply flex min-w-0 flex-col gap-2;
+    max-width: min(760px, calc(100% - 4.75rem));
+  }
+
+  .message-cluster.user {
+    @apply items-end;
+    max-width: min(620px, calc(100% - 4.75rem));
+  }
+
+  .avatar {
+    @apply relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-[1.25rem] border font-display text-lg font-black shadow-lg;
+  }
+
+  .avatar.user {
+    @apply border-ink/15 bg-ink text-paper shadow-ink/10;
+  }
+
+  .avatar.assistant {
+    @apply border-seal/25 bg-seal text-paper shadow-seal/20;
+  }
+
+  .avatar.assistant::after,
+  .avatar.user::after {
+    content: '';
+    @apply pointer-events-none absolute inset-0 rounded-[1.35rem];
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), inset 0 -0.8rem 1.2rem rgb(0 0 0 / 0.16);
+  }
+
+  .pixel-avatar {
+    image-rendering: pixelated;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pixel-avatar.is-logo {
+    image-rendering: auto;
+    object-fit: contain;
+    background: #ffffff;
+  }
+
+  .brand-seal,
+  .brand-seal-sm {
+    image-rendering: pixelated;
+    display: block;
+  }
+
+  .brand-seal-sm {
+    @apply size-10;
+    transform: scale(1.18);
+  }
+
+  .message-meta {
+    @apply inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted;
+  }
+
+  .message-meta span {
+    @apply grid size-6 place-items-center rounded-full border bg-paper font-display text-xs font-black tracking-normal;
+  }
+
+  .message-meta small {
+    @apply font-normal tracking-[0.2em];
+  }
+
+  .message-meta.user {
+    @apply mr-1 text-paper/70;
+  }
+
+  .message-meta.user span {
+    @apply border-paper/20 bg-paper/10 text-paper;
+  }
+
+  .message-meta.assistant {
+    @apply ml-1 text-seal/70;
+  }
+
+  .message-meta.assistant span {
+    @apply border-seal/20 bg-seal/10 text-seal;
+  }
+
+  .scheduler-trigger-card {
+    @apply w-full max-w-[720px] rounded-lg border border-line/70 bg-paper/75 px-5 py-4 text-ink shadow-insetPaper;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.5),
+      0 0.8rem 1.8rem rgb(var(--ink) / 0.06);
+  }
+
+  .scheduler-trigger-head {
+    @apply flex min-w-0 items-center gap-3;
+  }
+
+  .scheduler-trigger-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg border border-jade/25 bg-jade/10 font-display text-sm font-black text-jade;
+  }
+
+  .scheduler-trigger-title {
+    @apply truncate text-sm font-semibold text-ink;
+  }
+
+  .scheduler-trigger-name {
+    @apply truncate font-mono text-xs text-muted;
+  }
+
+  .scheduler-trigger-body {
+    @apply mt-3 border-t border-line/55 pt-3 text-sm leading-7 text-ink;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  .bubble {
+    @apply relative min-w-0 max-w-full border px-5 py-4 text-[15px] leading-8;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    box-shadow:
+      0 1.2rem 2.4rem rgb(var(--ink) / 0.08),
+      0 0.18rem 0.45rem rgb(var(--ink) / 0.06);
+  }
+
+  .bubble.user {
+    @apply rounded-[1.45rem] rounded-tr-[0.55rem] border-ink/20 text-paper;
+    max-width: min(620px, 100%);
+    background:
+      radial-gradient(circle at 16% 12%, rgb(var(--seal) / 0.24), transparent 13rem),
+      linear-gradient(145deg, rgb(var(--ink)), rgb(36 25 20));
+    box-shadow:
+      0 1rem 2rem rgb(var(--ink) / 0.16),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
+  }
+
+  .user-skill-slash {
+    @apply font-mono font-black text-jade;
+  }
+
+  .bubble.assistant {
+    @apply rounded-[1.55rem] rounded-tl-[0.65rem] border-line/75 bg-paper text-ink;
+    box-shadow:
+      0 0.35rem 1rem rgb(var(--ink) / 0.06),
+      inset 0 1px 0 rgb(255 255 255 / 0.65);
+  }
+
+  .bubble.user::after,
+  .bubble.assistant::after {
+    content: '';
+    @apply absolute top-4 size-3 rotate-45 border;
+  }
+
+  .bubble.user::after {
+    @apply -right-1 border-ink/20 bg-ink;
+  }
+
+  .bubble.assistant::after {
+    @apply -left-1 border-line/70 bg-paper;
+  }
+
+  .bubble.streaming {
+    @apply relative pr-8;
+  }
+
+  .bubble.streaming::after {
+    content: '';
+    @apply absolute bottom-4 right-4 size-2 rounded-full bg-amber animate-pulse-seal;
+  }
+
+  .flow-body {
+    @apply flex min-w-0 flex-col items-start gap-3;
+    max-width: min(760px, calc(100% - 4.75rem));
+  }
+
+  .assistant-toolbar {
+    @apply flex w-full items-center justify-between gap-3 px-1;
+  }
+
+  .assistant-toolbar.ghost {
+    @apply justify-start;
+  }
+
+  .copy-message-button {
+    @apply inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line/60 bg-paper/85 px-3 py-1 text-[11px] font-semibold text-muted opacity-70 shadow-sm transition hover:border-seal/35 hover:bg-seal/10 hover:text-seal hover:opacity-100;
+    backdrop-filter: blur(10px);
+  }
+
+  .copy-message-button .action-icon {
+    @apply size-4;
+    image-rendering: pixelated;
+    transform: scale(1.2);
+    transform-origin: center;
+  }
+
+  .message-row.assistant:hover .copy-message-button,
+  .copy-message-button:focus-visible {
+    @apply opacity-100;
+  }

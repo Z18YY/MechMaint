@@ -1,0 +1,27 @@
+.env
+.venv/
+.pytest_cache/
+.ruff_cache/
+rag_config.json
+mcp_config.json
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.DS_Store
+model_config.json
+mechdiag.local.json
+emperor.local.json
+webui/dist/
+webui/node_modules/
+desktop-pet/node_modules/
+webui/public/assets/
+templates/USER.local.md
+templates/*.local.md
+logs/
+
+# 运行期产生的私人数据（长期记忆 / 会话历史 / token 用量）
+memory/
+
+# Agent Team 运行期状态（队友配置 / inbox / 独立 thread）
+.team/

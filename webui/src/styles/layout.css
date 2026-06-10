@@ -1,0 +1,315 @@
+  .app-shell {
+    @apply relative grid min-h-dvh gap-3 p-4;
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  }
+
+  .nav-rail,
+  .main-view {
+    @apply relative z-10 min-h-0 rounded-[2rem] border border-line/75 bg-paper/85 shadow-imperial backdrop-blur-xl;
+    box-shadow:
+      0 1.5rem 4.5rem rgb(var(--ink) / 0.11),
+      inset 0 1px 0 rgb(255 255 255 / 0.52);
+  }
+
+  .nav-rail {
+    @apply sticky top-4 flex h-[calc(100dvh-2rem)] flex-col gap-3.5 overflow-hidden p-4;
+  }
+
+  .main-view {
+    @apply flex h-[calc(100dvh-2rem)] min-h-0 flex-col overflow-hidden;
+  }
+
+  .view-head {
+    @apply relative flex shrink-0 items-center justify-between gap-3 border-b border-line/70 bg-paper/95 px-6 py-3.5;
+  }
+
+  .view-head h1 {
+    @apply font-display text-xl font-black text-ink;
+  }
+
+  .view-head p {
+    @apply mt-1 text-xs text-muted;
+  }
+
+  .view-body {
+    @apply min-h-0 flex-1 overflow-hidden;
+  }
+
+  .view-body > * {
+    @apply h-full;
+  }
+
+  .view-readable .view-body {
+    @apply px-5 py-4;
+  }
+
+  .view-readable .view-body > * {
+    @apply mx-auto w-full max-w-6xl;
+  }
+
+  .rail-status {
+    @apply flex items-center justify-between gap-1.5 px-1;
+  }
+
+  .brand-panel {
+    @apply flex flex-col gap-2.5 rounded-[1.55rem] border border-line/65 bg-paper2/70 p-3.5 shadow-insetPaper;
+  }
+
+  .brand-logos {
+    @apply flex items-center justify-center gap-2.5 rounded-[1.25rem] border border-line/60 bg-paper px-3 py-2.5 shadow-sm;
+  }
+
+  .brand-badge {
+    @apply h-12 w-12 shrink-0 object-contain;
+  }
+
+  .brand-badge--lab {
+    @apply h-12 w-[4.25rem];
+  }
+
+  .brand-divider {
+    @apply h-9 w-px shrink-0 bg-line/70;
+  }
+
+  .brand-text {
+    @apply min-w-0 text-center;
+  }
+
+  .seal-block {
+    @apply relative grid size-14 place-items-center;
+  }
+
+  .seal {
+    @apply grid size-12 place-items-center rounded-2xl bg-seal font-display text-2xl font-black text-paper shadow-lg shadow-seal/20;
+    letter-spacing: 0.04em;
+  }
+
+  .seal.compact {
+    @apply size-9 rounded-xl text-base;
+  }
+
+  .seal-lines {
+    @apply absolute inset-0 -z-10 rounded-full border border-seal/30;
+    transform: rotate(12deg) scale(1.08);
+  }
+
+  .brand-title {
+    @apply font-display text-[1rem] font-black leading-tight tracking-wide text-ink;
+  }
+
+  .brand-subtitle {
+    @apply mt-0.5 text-[11px] font-semibold tracking-[0.08em] text-muted;
+  }
+
+  .brand-model-row {
+    @apply grid grid-cols-1 gap-2;
+  }
+
+  .brand-provider-pill {
+    @apply min-w-0 rounded-[1rem] border border-line/65 bg-paper/75 px-3 py-2.5 text-center font-mono text-[10px] font-bold text-muted shadow-sm;
+    max-width: 100%;
+  }
+
+  .icon-button {
+    @apply grid size-11 shrink-0 place-items-center rounded-2xl border border-line/70 bg-paper/80 text-sm font-bold text-muted transition hover:border-seal/40 hover:text-seal;
+  }
+
+  .action-icon,
+  .status-icon,
+  .tool-image,
+  .mini-tool-icon,
+  .resource-icon,
+  .usage-mark,
+  .welcome-hero,
+  .subagent-avatar,
+  .note-mark,
+  .attach-doc-icon img,
+  .entry-vision-eye img,
+  .model-test-icon,
+  .test-result .badge img {
+    image-rendering: pixelated;
+    display: block;
+    object-fit: contain;
+  }
+
+  .asset-button {
+    @apply gap-2;
+  }
+
+  .tool-button.asset-button {
+    @apply min-h-12 shrink-0 px-4 py-2.5;
+  }
+
+  .icon-button .action-icon {
+    @apply size-6;
+  }
+
+  .tool-button.asset-button .action-icon {
+    @apply size-8;
+    transform: scale(1.16);
+  }
+
+  .tool-button.asset-button.primary-action {
+    @apply min-h-14 rounded-[1.2rem] px-5 py-3 text-[15px] shadow-sm;
+  }
+
+  .tool-button.asset-button.primary-action .action-icon {
+    @apply size-10;
+    transform: scale(1.28);
+  }
+
+  .rail-clear-button {
+    @apply min-h-12 rounded-[1.1rem] text-sm;
+  }
+
+  .rail-clear-button .action-icon {
+    @apply size-8;
+    transform: scale(1.14);
+  }
+
+  .refresh-action {
+    @apply min-h-14 rounded-[1.2rem] px-5 py-3 text-[15px] shadow-sm;
+  }
+
+  .refresh-action .action-icon {
+    @apply size-7;
+    transform: scale(1);
+  }
+
+  .status-icon {
+    @apply size-4 shrink-0;
+    transform: scale(1.12);
+  }
+
+  .agent-card {
+    @apply relative overflow-hidden rounded-[1.75rem] border border-seal/20 bg-seal/95 p-5 text-paper shadow-lg shadow-seal/20;
+  }
+
+  .agent-card h2 {
+    @apply relative font-display text-2xl font-black leading-tight;
+  }
+
+  .agent-card p {
+    @apply relative mt-3 text-sm leading-7 text-paper/75;
+  }
+
+  .status-pill {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line/65 bg-paper/70 px-2.5 py-1 text-[10px] font-semibold text-muted;
+  }
+
+  .agent-card .status-pill {
+    @apply border-paper/20 bg-paper/10 text-paper;
+  }
+
+  .dot,
+  .tool-dot,
+  .pending-dot {
+    @apply inline-block size-2.5 shrink-0 rounded-full bg-jade;
+    box-shadow: 0 0 0 4px rgb(var(--jade) / 0.12);
+  }
+
+  .dot.busy,
+  .pending-dot,
+  .tool-event.running .tool-dot,
+  .mini-tool.running .tool-dot,
+  .tool-dot.running {
+    @apply animate-pulse-seal bg-amber;
+    box-shadow: 0 0 0 4px rgb(var(--amber) / 0.15);
+  }
+
+  .dot.error,
+  .tool-event.error .tool-dot,
+  .tool-event.error_aborted .tool-dot,
+  .mini-tool.error .tool-dot,
+  .mini-tool.error_aborted .tool-dot,
+  .tool-dot.error,
+  .tool-dot.error_aborted {
+    @apply bg-seal;
+    box-shadow: 0 0 0 4px rgb(var(--seal) / 0.14);
+  }
+
+  .pending-bar.done .pending-dot {
+    @apply bg-jade;
+    box-shadow: 0 0 0 4px rgb(var(--jade) / 0.12);
+  }
+
+  .pending-bar.error .pending-dot {
+    @apply bg-seal;
+    box-shadow: 0 0 0 4px rgb(var(--seal) / 0.14);
+  }
+
+  .mini-code {
+    @apply rounded-full border border-line/60 bg-ink/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-muted;
+  }
+
+  .rail-metrics {
+    @apply grid grid-cols-2 gap-1.5;
+  }
+
+  .metric {
+    @apply rounded-[0.95rem] border border-line/55 bg-paper2/35 px-2 py-1.5;
+  }
+
+  .metric strong {
+    @apply block font-display text-base font-black leading-none text-ink;
+  }
+
+  .metric span {
+    @apply mt-1 block text-[8px] uppercase tracking-[0.12em] text-muted;
+  }
+
+  .rail-actions {
+    @apply flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1;
+  }
+
+  .rail-action {
+    @apply flex items-center gap-3 rounded-[1.1rem] border border-transparent bg-paper/35 px-3.5 py-2.5 text-left transition hover:border-line/70 hover:bg-paper/80;
+  }
+
+  .nav-icon {
+    @apply size-10 shrink-0;
+    image-rendering: pixelated;
+    transform: scale(1.24);
+  }
+
+  .brand-seal {
+    @apply absolute left-1/2 top-1/2 size-[6rem] max-w-none drop-shadow;
+    transform: translate(-50%, -50%) scale(1.51);
+    transform-origin: center;
+  }
+
+  .nav-label span {
+    @apply block font-display text-[15px] font-bold text-ink;
+  }
+
+  .nav-label small {
+    @apply text-xs text-muted;
+  }
+
+  .rail-action.active {
+    @apply border-seal/25 bg-seal/10 shadow-insetPaper;
+  }
+
+  .rail-footer {
+    @apply rounded-[1.15rem] border border-line/55 bg-paper2/40 p-2.5;
+  }
+
+  .rail-footer p {
+    @apply mt-1.5 px-0.5 text-[9px] leading-4 text-muted;
+  }
+
+  .tool-button {
+    @apply inline-flex items-center justify-center rounded-full border border-line/70 bg-paper/80 px-4 py-2 text-sm font-semibold text-ink transition hover:border-seal/40 hover:text-seal disabled:opacity-50;
+  }
+
+  .tool-button.ink {
+    @apply border-ink/80 bg-ink text-paper hover:border-seal hover:bg-seal hover:text-paper;
+  }
+
+  .tool-button.danger {
+    @apply border-seal/35 bg-seal/10 text-seal hover:border-seal/60 hover:bg-seal hover:text-paper;
+  }
+
+  .tool-button.wide {
+    @apply w-full;
+  }

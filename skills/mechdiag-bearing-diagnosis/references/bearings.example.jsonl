@@ -1,0 +1,1 @@
+{"bearing_model":"SKF6306","aliases":["6306","SKF 6306"],"manufacturer":"generic-example","orders":{"bpfo":3.054,"bpfi":4.946,"bsf":1.996,"ftf":0.382},"source":"example-schema-from-project-plan","notes":"Example schema only. Copy to bearings.jsonl or keep here; MCP auto-scans all *.jsonl in this directory."}
