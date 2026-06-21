@@ -2,49 +2,83 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Design Tokens: ChatGPT Light ── */
 :root {
-  --paper: 247 239 222;
-  --paper-2: 239 225 198;
-  --ink: 48 36 29;
-  --muted: 118 91 70;
-  --line: 205 178 132;
-  --seal: 151 44 31;
-  --jade: 50 112 92;
-  --amber: 184 122 45;
+  /* Surface hierarchy */
+  --bg:       255 255 255;
+  --bg-2:     247 247 248;
+  --surface:  255 255 255;
+  --surface-2: 240 240 242;
+
+  /* Text hierarchy */
+  --fg:       23 23 23;
+  --fg-2:     103 103 103;
+  --muted:    158 158 172;
+
+  /* Borders */
+  --line:     227 227 231;
+  --line-2:   209 209 215;
+
+  /* Accent: ChatGPT Green */
+  --accent:   16 163 127;
+  --accent-2: 12 135 105;
+  --accent-soft: 230 245 241;
+
+  /* Semantic */
+  --ok:       16 163 127;
+  --ok-soft:   230 245 241;
+  --warn:     202 150 0;
+  --warn-soft: 255 248 230;
+  --err:      220 55 55;
+  --err-soft:  255 238 238;
+
+  --accent-btn-bg: 16 163 127;
+  --accent-btn-hover: 12 135 105;
+  --accent-btn-text: 255 255 255;
+
+  color-scheme: light;
 }
 
 * {
   box-sizing: border-box;
 }
 
-html,
-body,
-#app {
+html, body, #app {
   min-height: 100%;
 }
 
 body {
   margin: 0;
   overflow-x: hidden;
-  background: #f5f7fa;
-  color: rgb(var(--ink));
-  font-family: theme('fontFamily.body');
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
+  font-family: 'JetBrains Mono', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-size: 14px;
 }
 
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -2;
-  background: linear-gradient(180deg, #f7f9fc 0%, #eef1f6 100%);
+/* ── iOS spring transitions (global, higher damping) ── */
+button, a {
+  transition: border-color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+              color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+              background-color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+              box-shadow 480ms cubic-bezier(0.23, 1, 0.32, 1),
+              transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+input, select, textarea {
+  transition: border-color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+              box-shadow 480ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 100ms;
 }
 
 @layer base {
-  button,
-  input,
-  select,
-  textarea {
+  button, input, select, textarea {
     font: inherit;
   }
 
@@ -52,22 +86,19 @@ body::before {
     cursor: pointer;
   }
 
-  button:disabled,
-  textarea:disabled {
+  button:disabled, textarea:disabled {
     cursor: not-allowed;
   }
 
-  input,
-  select,
-  textarea {
-    @apply w-full rounded-2xl border border-line/70 bg-paper/80 px-4 py-3 text-sm text-ink outline-none transition;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  input, select, textarea {
+    @apply w-full rounded-xl border bg-surface/80 px-4 py-3 text-sm outline-none transition;
+    border-color: rgb(var(--line));
+    color: rgb(var(--fg));
   }
 
-  input:focus,
-  select:focus,
-  textarea:focus {
-    @apply border-seal/60 ring-4 ring-seal/10;
+  input:focus, select:focus, textarea:focus {
+    border-color: rgb(var(--accent) / 0.6);
+    box-shadow: 0 0 0 3px rgb(var(--accent) / 0.12);
   }
 
   textarea {
@@ -75,24 +106,88 @@ body::before {
   }
 }
 
-/* Component styles are split by surface under webui/src/styles/. */
-
-/* Clean style: discard the original pixel-art icon set across the UI. */
-.action-icon,
-.status-icon,
-.activity-icon,
-.mini-tool-icon,
-.tool-card-icon,
-.resource-icon,
-.skill-card-icon,
-.model-test-icon,
-.scheduler-job-icon,
-.note-mark,
-.subagent-avatar,
-.welcome-hero,
-.pixel-avatar:not(.is-logo),
-.illustrated-empty img,
-.badge.with-icon img,
-.entry-vision-eye img {
-  display: none !important;
+/* ── Skeleton loading ── */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
 }
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--line)) 25%,
+    rgb(var(--bg-2)) 50%,
+    rgb(var(--line)) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+
+/* --- Light polish globals: start --- */
+:root {
+  --ui-shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
+  --ui-shadow-md: 0 10px 28px rgb(15 23 42 / 0.08), 0 2px 8px rgb(15 23 42 / 0.04);
+  --ui-shadow-lg: 0 20px 48px rgb(15 23 42 / 0.12), 0 8px 18px rgb(15 23 42 / 0.08);
+  --ui-focus: 0 0 0 3px rgb(var(--accent) / 0.16);
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 0%, rgb(var(--accent) / 0.055), transparent 30rem),
+    linear-gradient(180deg, rgb(255 255 255), rgb(var(--bg-2)));
+}
+
+button,
+a {
+  transition:
+    border-color 180ms ease,
+    color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    opacity 180ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+input,
+select,
+textarea {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+button:disabled,
+textarea:disabled,
+input:disabled,
+select:disabled {
+  opacity: 0.56;
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.16);
+  color: rgb(var(--fg));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+/* --- Light polish globals: end --- */

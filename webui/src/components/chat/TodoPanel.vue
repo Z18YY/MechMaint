@@ -13,7 +13,7 @@ function marker(status: string) {
 <template>
   <section class="todo-panel">
     <div class="mb-3 flex items-center justify-between">
-      <h3 class="font-display text-sm font-bold text-ink">待办事项</h3>
+      <h3 class="font-display text-sm font-bold text-fg">待办事项</h3>
       <span class="text-xs text-muted">{{ props.todos.length }} 项</span>
     </div>
     <div class="space-y-2">

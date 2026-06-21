@@ -1,34 +1,84 @@
+  /* ── App Shell ── */
   .app-shell {
-    @apply relative grid min-h-dvh gap-3 p-4;
-    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+    --rail-w: 64px;
+    @apply relative grid min-h-dvh gap-2.5 p-2.5;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    background: rgb(var(--bg));
+    transition: grid-template-columns 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .app-shell.rail-expanded {
+    --rail-w: 180px;
   }
 
   .nav-rail,
   .main-view {
-    @apply relative z-10 min-h-0 rounded-[2rem] border border-line/75 bg-paper/85 shadow-imperial backdrop-blur-xl;
-    box-shadow:
-      0 1.5rem 4.5rem rgb(var(--ink) / 0.11),
-      inset 0 1px 0 rgb(255 255 255 / 0.52);
+    @apply relative z-10 min-h-0 border bg-surface;
+    border-color: rgb(var(--line));
+    border-radius: 0;
   }
 
+  /* ── Nav Rail (Activity Bar style) ── */
   .nav-rail {
-    @apply sticky top-4 flex h-[calc(100dvh-2rem)] flex-col gap-3.5 overflow-hidden p-4;
+    @apply sticky top-2.5 flex h-[calc(100dvh-1.25rem)] flex-col items-center gap-1 overflow-hidden p-2;
+    width: var(--rail-w);
+    min-width: var(--rail-w);
+    max-width: var(--rail-w);
+    border-radius: 0;
+    transition: width 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                min-width 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                max-width 480ms cubic-bezier(0.23, 1, 0.32, 1);
   }
 
   .main-view {
-    @apply flex h-[calc(100dvh-2rem)] min-h-0 flex-col overflow-hidden;
+    @apply flex h-[calc(100dvh-1.25rem)] min-h-0 flex-col overflow-hidden;
   }
 
+  /* ── Main Track (router-view + drawer) ── */
+  .app-main-track {
+    @apply relative flex min-h-0 min-w-0 flex-1 overflow-hidden;
+  }
+
+  .app-main-track > .main-view,
+  .app-main-track > section {
+    @apply min-h-0 min-w-0 flex-1;
+    padding-right: 0;
+    transition: padding-right 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* Push chat content left when Activity drawer is open */
+  .has-drawer .app-main-track > .main-view,
+  .has-drawer .app-main-track > section {
+    padding-right: 360px;
+  }
+
+  /* Activity Drawer overlays on the right, doesn't affect flex layout */
+  .app-main-track > .drawer-enter-active,
+  .app-main-track > .drawer-leave-active,
+  .app-main-track > .activity-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+  }
+
+  /* ── View Header ── */
   .view-head {
-    @apply relative flex shrink-0 items-center justify-between gap-3 border-b border-line/70 bg-paper/95 px-6 py-3.5;
+    @apply relative flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3;
+    border-color: rgb(var(--line));
+    background: rgb(var(--surface));
   }
 
   .view-head h1 {
-    @apply font-display text-xl font-black text-ink;
+    @apply font-display text-sm font-bold uppercase tracking-wider text-fg;
+    font-size: 14px;
+    letter-spacing: 0.12em;
   }
 
   .view-head p {
-    @apply mt-1 text-xs text-muted;
+    @apply mt-0.5 text-xs text-muted;
+    font-size: 11px;
   }
 
   .view-body {
@@ -47,28 +97,31 @@
     @apply mx-auto w-full max-w-6xl;
   }
 
-  .rail-status {
-    @apply flex items-center justify-between gap-1.5 px-1;
-  }
-
+  /* ── Brand Panel ── */
   .brand-panel {
-    @apply flex flex-col gap-2.5 rounded-[1.55rem] border border-line/65 bg-paper2/70 p-3.5 shadow-insetPaper;
+    @apply flex flex-col gap-1.5 border p-2;
+    border-color: rgb(var(--line));
+    background: rgb(var(--bg-2));
+    border-radius: 0;
   }
 
   .brand-logos {
-    @apply flex items-center justify-center gap-2.5 rounded-[1.25rem] border border-line/60 bg-paper px-3 py-2.5 shadow-sm;
+    @apply flex items-center justify-center gap-1.5 border bg-surface px-2 py-1.5;
+    border-color: rgb(var(--line));
+    border-radius: 0;
   }
 
   .brand-badge {
-    @apply h-12 w-12 shrink-0 object-contain;
+    @apply size-8 shrink-0 object-contain;
   }
 
   .brand-badge--lab {
-    @apply h-12 w-[4.25rem];
+    @apply h-8 w-10;
   }
 
   .brand-divider {
-    @apply h-9 w-px shrink-0 bg-line/70;
+    @apply h-6 w-px shrink-0;
+    background: rgb(var(--line));
   }
 
   .brand-text {
@@ -76,42 +129,208 @@
   }
 
   .seal-block {
-    @apply relative grid size-14 place-items-center;
+    @apply relative grid size-10 place-items-center;
   }
 
   .seal {
-    @apply grid size-12 place-items-center rounded-2xl bg-seal font-display text-2xl font-black text-paper shadow-lg shadow-seal/20;
-    letter-spacing: 0.04em;
+    @apply grid size-9 place-items-center bg-accent font-display text-sm font-bold text-white;
+    border-radius: 0;
   }
 
   .seal.compact {
-    @apply size-9 rounded-xl text-base;
+    @apply size-7 text-xs;
   }
 
   .seal-lines {
-    @apply absolute inset-0 -z-10 rounded-full border border-seal/30;
+    @apply absolute inset-0 -z-10;
+    border: 1px solid rgb(var(--accent) / 0.3);
+    border-radius: 0;
     transform: rotate(12deg) scale(1.08);
   }
 
   .brand-title {
-    @apply font-display text-[1rem] font-black leading-tight tracking-wide text-ink;
+    @apply font-display text-[10px] font-bold leading-tight text-fg uppercase tracking-wider;
   }
 
   .brand-subtitle {
-    @apply mt-0.5 text-[11px] font-semibold tracking-[0.08em] text-muted;
+    @apply mt-0.5 text-[9px] font-medium tracking-wide text-muted;
   }
 
   .brand-model-row {
-    @apply grid grid-cols-1 gap-2;
+    @apply grid grid-cols-1 gap-1;
   }
 
   .brand-provider-pill {
-    @apply min-w-0 rounded-[1rem] border border-line/65 bg-paper/75 px-3 py-2.5 text-center font-mono text-[10px] font-bold text-muted shadow-sm;
+    @apply min-w-0 border px-2 py-1 text-center font-mono text-[9px] font-bold text-muted truncate;
+    border-color: rgb(var(--line));
+    border-radius: 0;
     max-width: 100%;
+    background: rgb(var(--bg-2));
   }
 
+  /* ── Rail Status ── */
+  .rail-status {
+    @apply flex items-center justify-center gap-1 px-0.5;
+  }
+
+  .status-pill {
+    @apply inline-flex items-center gap-1 border bg-surface px-1.5 py-0.5 text-[9px] font-bold text-muted uppercase tracking-wider;
+    border-color: rgb(var(--line));
+    border-radius: 0;
+  }
+
+  .status-pill .status-icon {
+    @apply size-3 shrink-0;
+  }
+
+  .mini-code {
+    @apply border px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-muted;
+    border-color: rgb(var(--line));
+    background: rgb(var(--bg-2));
+    border-radius: 0;
+  }
+
+  /* ── Rail Metrics ── */
+  .rail-metrics {
+    @apply grid grid-cols-2 gap-1 w-full;
+  }
+
+  .metric {
+    @apply border px-1.5 py-1 text-center;
+    border-color: rgb(var(--line));
+    background: rgb(var(--bg-2));
+    border-radius: 0;
+  }
+
+  .metric strong {
+    @apply block font-display text-xs font-bold leading-none text-fg;
+  }
+
+  .metric span {
+    @apply mt-0.5 block text-[7px] uppercase tracking-wider text-muted font-bold;
+  }
+
+  /* ── Rail Navigation ── */
+  .rail-actions {
+    @apply flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto;
+    width: 100%;
+  }
+
+  .rail-action {
+    @apply flex items-center justify-center border border-transparent transition cursor-pointer;
+    width: 48px;
+    height: 48px;
+    border-radius: 0;
+  }
+
+  .rail-action:hover {
+    border-color: rgb(var(--line));
+    background: rgb(var(--bg-2));
+  }
+
+  .nav-icon {
+    @apply size-8 shrink-0;
+  }
+
+  .brand-seal {
+    @apply absolute left-1/2 top-1/2 size-16 max-w-none opacity-15;
+    transform: translate(-50%, -50%);
+  }
+
+  .nav-label {
+    @apply hidden;
+  }
+
+  /* ── Rail Footer ── */
+  .rail-footer {
+    @apply border p-1.5 w-full;
+    border-color: rgb(var(--line));
+    background: rgb(var(--bg-2));
+    border-radius: 0;
+  }
+
+  .rail-footer p {
+    @apply hidden;
+  }
+
+  /* ── Collapsed Sidebar (not used in new design, keep for compat) ── */
+  .nav-rail.collapsed {
+    @apply items-center gap-2 p-2;
+    width: 64px;
+    min-width: 64px;
+    max-width: 64px;
+  }
+
+  .rail-brand.collapsed {
+    @apply items-center gap-1 p-0;
+  }
+
+  .rail-brand.collapsed .brand-logos {
+    @apply justify-center px-1.5 py-1.5;
+  }
+
+  .rail-actions.collapsed {
+    @apply items-center gap-1;
+  }
+
+  .rail-action.collapsed {
+    @apply justify-center px-0 py-0;
+    width: 48px;
+    height: 48px;
+  }
+
+  .nav-icon-only {
+    @apply grid size-8 place-items-center text-xs font-bold text-muted;
+    background: rgb(var(--bg-2));
+    border-radius: 0;
+  }
+
+  .rail-action.active .nav-icon-only {
+    background: rgb(var(--accent) / 0.15);
+    color: rgb(var(--accent));
+  }
+
+  .rail-footer.collapsed {
+    @apply p-1.5 text-center;
+  }
+
+  .rail-clear-button.collapsed {
+    @apply min-h-8 justify-center px-0;
+    width: 48px;
+  }
+
+  /* ── Collapse Toggle ── */
+  .rail-collapse-btn {
+    @apply mt-auto grid size-8 shrink-0 cursor-pointer place-items-center border text-muted transition;
+    border-color: rgb(var(--line));
+    background: rgb(var(--surface));
+    border-radius: 0;
+  }
+
+  .rail-collapse-btn:hover {
+    border-color: rgb(var(--accent) / 0.4);
+    color: rgb(var(--accent));
+  }
+
+  .rail-collapse-icon {
+    transition: transform 200ms ease;
+  }
+
+  .rail-collapse-icon.flipped {
+    transform: rotate(180deg);
+  }
+
+  /* ── Buttons ── */
   .icon-button {
-    @apply grid size-11 shrink-0 place-items-center rounded-2xl border border-line/70 bg-paper/80 text-sm font-bold text-muted transition hover:border-seal/40 hover:text-seal;
+    @apply grid size-9 shrink-0 place-items-center border text-sm font-bold text-muted transition;
+    border-color: rgb(var(--line));
+    background: rgb(var(--surface));
+    border-radius: 0;
+  }
+
+  .icon-button:hover {
+    border-color: rgb(var(--accent) / 0.4);
+    color: rgb(var(--accent));
   }
 
   .action-icon,
@@ -127,7 +346,6 @@
   .entry-vision-eye img,
   .model-test-icon,
   .test-result .badge img {
-    image-rendering: pixelated;
     display: block;
     object-fit: contain;
   }
@@ -137,75 +355,74 @@
   }
 
   .tool-button.asset-button {
-    @apply min-h-12 shrink-0 px-4 py-2.5;
+    @apply min-h-9 shrink-0 px-3 py-1.5;
   }
 
   .icon-button .action-icon {
-    @apply size-6;
+    @apply size-4;
   }
 
   .tool-button.asset-button .action-icon {
-    @apply size-8;
-    transform: scale(1.16);
+    @apply size-5;
   }
 
   .tool-button.asset-button.primary-action {
-    @apply min-h-14 rounded-[1.2rem] px-5 py-3 text-[15px] shadow-sm;
+    @apply min-h-9 px-3 py-2 text-xs;
+    border-radius: 0;
   }
 
   .tool-button.asset-button.primary-action .action-icon {
-    @apply size-10;
-    transform: scale(1.28);
+    @apply size-5;
   }
 
   .rail-clear-button {
-    @apply min-h-12 rounded-[1.1rem] text-sm;
+    @apply min-h-8 text-xs;
+    border-radius: 0;
   }
 
   .rail-clear-button .action-icon {
-    @apply size-8;
-    transform: scale(1.14);
+    @apply size-4;
   }
 
   .refresh-action {
-    @apply min-h-14 rounded-[1.2rem] px-5 py-3 text-[15px] shadow-sm;
+    @apply min-h-9 px-3 py-2 text-xs;
+    border-radius: 0;
   }
 
   .refresh-action .action-icon {
-    @apply size-7;
-    transform: scale(1);
+    @apply size-4;
   }
 
-  .status-icon {
-    @apply size-4 shrink-0;
-    transform: scale(1.12);
-  }
-
+  /* ── Agent Card ── */
   .agent-card {
-    @apply relative overflow-hidden rounded-[1.75rem] border border-seal/20 bg-seal/95 p-5 text-paper shadow-lg shadow-seal/20;
+    @apply relative overflow-hidden border p-4 text-white;
+    border-color: rgb(var(--accent) / 0.3);
+    background: linear-gradient(135deg, rgb(var(--accent)), rgb(var(--accent-2)));
+    border-radius: 0;
   }
 
   .agent-card h2 {
-    @apply relative font-display text-2xl font-black leading-tight;
+    @apply relative font-display text-base font-bold leading-tight uppercase tracking-wider;
   }
 
   .agent-card p {
-    @apply relative mt-3 text-sm leading-7 text-paper/75;
-  }
-
-  .status-pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-line/65 bg-paper/70 px-2.5 py-1 text-[10px] font-semibold text-muted;
+    @apply relative mt-2 text-xs leading-5 text-white/80;
   }
 
   .agent-card .status-pill {
-    @apply border-paper/20 bg-paper/10 text-paper;
+    border-color: rgb(255 255 255 / 0.2);
+    background: rgb(255 255 255 / 0.1);
+    color: white;
   }
 
+  /* ── Status Dots ── */
   .dot,
   .tool-dot,
   .pending-dot {
-    @apply inline-block size-2.5 shrink-0 rounded-full bg-jade;
-    box-shadow: 0 0 0 4px rgb(var(--jade) / 0.12);
+    @apply inline-block size-2 shrink-0;
+    background: rgb(var(--ok));
+    box-shadow: 0 0 0 3px rgb(var(--ok) / 0.15);
+    border-radius: 0;
   }
 
   .dot.busy,
@@ -213,8 +430,9 @@
   .tool-event.running .tool-dot,
   .mini-tool.running .tool-dot,
   .tool-dot.running {
-    @apply animate-pulse-seal bg-amber;
-    box-shadow: 0 0 0 4px rgb(var(--amber) / 0.15);
+    @apply animate-pulse-dot;
+    background: rgb(var(--warn));
+    box-shadow: 0 0 0 3px rgb(var(--warn) / 0.15);
   }
 
   .dot.error,
@@ -224,92 +442,634 @@
   .mini-tool.error_aborted .tool-dot,
   .tool-dot.error,
   .tool-dot.error_aborted {
-    @apply bg-seal;
-    box-shadow: 0 0 0 4px rgb(var(--seal) / 0.14);
+    background: rgb(var(--err));
+    box-shadow: 0 0 0 3px rgb(var(--err) / 0.15);
   }
 
   .pending-bar.done .pending-dot {
-    @apply bg-jade;
-    box-shadow: 0 0 0 4px rgb(var(--jade) / 0.12);
+    background: rgb(var(--ok));
+    box-shadow: 0 0 0 3px rgb(var(--ok) / 0.15);
   }
 
   .pending-bar.error .pending-dot {
-    @apply bg-seal;
-    box-shadow: 0 0 0 4px rgb(var(--seal) / 0.14);
+    background: rgb(var(--err));
+    box-shadow: 0 0 0 3px rgb(var(--err) / 0.15);
   }
 
-  .mini-code {
-    @apply rounded-full border border-line/60 bg-ink/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-muted;
-  }
-
-  .rail-metrics {
-    @apply grid grid-cols-2 gap-1.5;
-  }
-
-  .metric {
-    @apply rounded-[0.95rem] border border-line/55 bg-paper2/35 px-2 py-1.5;
-  }
-
-  .metric strong {
-    @apply block font-display text-base font-black leading-none text-ink;
-  }
-
-  .metric span {
-    @apply mt-1 block text-[8px] uppercase tracking-[0.12em] text-muted;
-  }
-
-  .rail-actions {
-    @apply flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1;
-  }
-
-  .rail-action {
-    @apply flex items-center gap-3 rounded-[1.1rem] border border-transparent bg-paper/35 px-3.5 py-2.5 text-left transition hover:border-line/70 hover:bg-paper/80;
-  }
-
-  .nav-icon {
-    @apply size-10 shrink-0;
-    image-rendering: pixelated;
-    transform: scale(1.24);
-  }
-
-  .brand-seal {
-    @apply absolute left-1/2 top-1/2 size-[6rem] max-w-none drop-shadow;
-    transform: translate(-50%, -50%) scale(1.51);
-    transform-origin: center;
-  }
-
-  .nav-label span {
-    @apply block font-display text-[15px] font-bold text-ink;
-  }
-
-  .nav-label small {
-    @apply text-xs text-muted;
-  }
-
-  .rail-action.active {
-    @apply border-seal/25 bg-seal/10 shadow-insetPaper;
-  }
-
-  .rail-footer {
-    @apply rounded-[1.15rem] border border-line/55 bg-paper2/40 p-2.5;
-  }
-
-  .rail-footer p {
-    @apply mt-1.5 px-0.5 text-[9px] leading-4 text-muted;
-  }
-
+  /* ── Generic Tool Button ── */
   .tool-button {
-    @apply inline-flex items-center justify-center rounded-full border border-line/70 bg-paper/80 px-4 py-2 text-sm font-semibold text-ink transition hover:border-seal/40 hover:text-seal disabled:opacity-50;
+    @apply inline-flex items-center justify-center border px-3 py-1.5 text-xs font-semibold text-fg transition disabled:opacity-50;
+    border-color: rgb(var(--line));
+    background: rgb(var(--surface));
+    border-radius: 0;
+  }
+
+  .tool-button:hover {
+    border-color: rgb(var(--accent) / 0.4);
+    color: rgb(var(--accent));
   }
 
   .tool-button.ink {
-    @apply border-ink/80 bg-ink text-paper hover:border-seal hover:bg-seal hover:text-paper;
+    border-color: rgb(var(--accent));
+    background: rgb(var(--accent));
+    color: rgb(var(--bg));
+  }
+
+  .tool-button.ink:hover {
+    background: rgb(var(--accent-2));
+    border-color: rgb(var(--accent-2));
+    color: rgb(var(--bg));
   }
 
   .tool-button.danger {
-    @apply border-seal/35 bg-seal/10 text-seal hover:border-seal/60 hover:bg-seal hover:text-paper;
+    border-color: rgb(var(--err) / 0.35);
+    background: rgb(var(--err) / 0.08);
+    color: rgb(var(--err));
+  }
+
+  .tool-button.danger:hover {
+    background: rgb(var(--err));
+    color: white;
   }
 
   .tool-button.wide {
     @apply w-full;
   }
+
+  /* ── Toast ── */
+  .toast {
+    @apply pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 border px-4 py-2.5 text-xs opacity-0 shadow-elevated transition;
+    background: rgb(var(--surface));
+    color: rgb(var(--fg));
+    border-color: rgb(var(--accent) / 0.3);
+    border-radius: 0;
+  }
+
+  .toast.show {
+    @apply translate-y-0 opacity-100;
+  }
+
+  /* ── Active Nav Indicator ── */
+  .rail-action.active {
+    border-color: rgb(var(--accent) / 0.4);
+    background: rgb(var(--accent) / 0.1);
+    border-left: 2px solid rgb(var(--accent));
+  }
+
+  /* ── New NavRail: Activity Bar Style ── */
+  .rail-logo {
+    @apply flex items-center justify-center py-1;
+  }
+
+  .rail-logo-img {
+    @apply size-10 object-contain;
+    image-rendering: auto;
+  }
+
+  .rail-status-strip {
+    @apply flex items-center justify-center;
+    padding: 2px 0;
+  }
+
+  .status-dot-indicator {
+    @apply size-2;
+    border-radius: 50%;
+    background: rgb(var(--ok));
+    box-shadow: 0 0 4px rgb(var(--ok) / 0.3);
+  }
+
+  .status-dot-indicator.busy {
+    background: rgb(var(--warn));
+    box-shadow: 0 0 4px rgb(var(--warn) / 0.3);
+    @apply animate-pulse-dot;
+  }
+
+  .status-dot-indicator.error {
+    background: rgb(var(--err));
+    box-shadow: 0 0 4px rgb(var(--err) / 0.3);
+  }
+
+  .status-dot-indicator.idle {
+    background: rgb(var(--muted));
+    box-shadow: none;
+  }
+
+  .rail-nav-items {
+    @apply flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto;
+    width: 100%;
+  }
+
+  .rail-nav-btn {
+    @apply flex flex-row items-center border border-transparent text-muted transition cursor-pointer;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-left: 11px;
+    padding-right: 10px;
+    width: 100%;
+    height: 52px;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .rail-nav-btn:hover {
+    background: rgb(var(--bg-2));
+    color: rgb(var(--fg));
+  }
+
+  .rail-nav-btn.active {
+    box-shadow: inset 2px 0 0 rgb(var(--accent));
+    background: rgb(var(--accent) / 0.08);
+    color: rgb(var(--accent));
+  }
+
+  .rail-nav-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    font-size: 20px;
+    line-height: 1;
+    flex-shrink: 0;
+    font-style: normal;
+  }
+
+  .rail-nav-label {
+    @apply font-display font-bold uppercase tracking-wider leading-none;
+    font-size: 11px;
+    opacity: 0;
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity 400ms cubic-bezier(0.23, 1, 0.32, 1) 120ms,
+                max-width 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .rail-expanded .rail-nav-label {
+    opacity: 1;
+    max-width: 100px;
+  }
+
+  .rail-bottom {
+    @apply flex flex-col items-center gap-1 w-full pt-1 border-t;
+    border-color: rgb(var(--line));
+  }
+
+  .rail-expand-btn {
+    @apply flex items-center border border-transparent text-muted cursor-pointer;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-left: 7px;
+    padding-right: 10px;
+    width: 40px;
+    height: 32px;
+    border-radius: 0;
+    background: transparent;
+    transition: padding-left 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                border-color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                background-color 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .rail-expand-btn:hover {
+    border-color: rgb(var(--accent) / 0.3);
+    color: rgb(var(--accent));
+    background: rgb(var(--accent) / 0.08);
+  }
+
+  .rail-expand-label {
+    @apply text-[9px] font-bold uppercase tracking-wider;
+    opacity: 0;
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity 350ms ease 100ms;
+  }
+
+  .rail-expanded .rail-expand-btn,
+  .rail-expanded .rail-clear-btn {
+    width: 100%;
+    padding-left: 14px;
+    gap: 10px;
+  }
+
+  .rail-expanded .rail-expand-label {
+    opacity: 1;
+    max-width: 60px;
+  }
+
+  .rail-clear-btn {
+    @apply flex items-center border border-transparent text-muted cursor-pointer;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-left: 7px;
+    padding-right: 10px;
+    width: 40px;
+    height: 32px;
+    border-radius: 0;
+    background: transparent;
+    transition: padding-left 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                border-color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                color 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                background-color 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .rail-clear-btn:hover {
+    border-color: rgb(var(--err) / 0.3);
+    color: rgb(var(--err));
+    background: rgb(var(--err) / 0.08);
+  }
+
+  /* ── Settings Panel Overlay ── */
+  .settings-overlay {
+    @apply fixed inset-0 z-50 flex items-center justify-center;
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .settings-panel {
+    @apply flex h-[94dvh] max-h-[94dvh] w-[95vw] max-w-[1600px] flex-col overflow-hidden border bg-surface;
+    border-color: rgb(var(--line));
+    border-radius: 0;
+  }
+
+  .settings-panel-head {
+    @apply flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3;
+    border-color: rgb(var(--line));
+    background: rgb(var(--surface));
+  }
+
+  .settings-panel-icon {
+    @apply grid size-8 shrink-0 place-items-center border text-sm;
+    border-color: rgb(var(--accent) / 0.3);
+    background: rgb(var(--accent) / 0.1);
+    color: rgb(var(--accent));
+    border-radius: 0;
+  }
+
+  .settings-panel-title {
+    @apply font-display text-xs font-bold uppercase tracking-wider text-fg;
+  }
+
+  .settings-panel-sub {
+    @apply mt-0.5 text-[10px] text-muted;
+  }
+
+  .settings-panel-close {
+    @apply grid size-7 shrink-0 place-items-center border text-xs text-muted transition cursor-pointer;
+    border-color: rgb(var(--line));
+    background: rgb(var(--surface));
+    border-radius: 0;
+  }
+
+  .settings-panel-close:hover {
+    border-color: rgb(var(--err) / 0.3);
+    color: rgb(var(--err));
+    background: rgb(var(--err) / 0.08);
+  }
+
+  .settings-tab-bar {
+    @apply flex shrink-0 gap-0.5 overflow-x-auto border-b px-4 py-1.5;
+    border-color: rgb(var(--line));
+    background: rgb(var(--bg-2));
+  }
+
+  .settings-tab {
+    @apply flex items-center gap-1.5 border border-transparent px-3 py-1.5 text-xs font-bold text-muted transition cursor-pointer;
+    border-radius: 0;
+    background: transparent;
+    white-space: nowrap;
+  }
+
+  .settings-tab:hover {
+    color: rgb(var(--fg));
+    background: rgb(var(--surface));
+  }
+
+  .settings-tab.active {
+    border-color: rgb(var(--accent) / 0.3);
+    background: rgb(var(--accent) / 0.08);
+    color: rgb(var(--accent));
+    border-bottom: 2px solid rgb(var(--accent));
+  }
+
+  .settings-tab-icon {
+    @apply text-sm leading-none;
+  }
+
+  .settings-tab-label {
+    @apply font-display text-[10px] uppercase tracking-wider;
+  }
+
+  .settings-panel-body {
+    @apply min-h-0 flex-1 overflow-hidden;
+  }
+
+  .settings-content {
+    @apply flex flex-col h-full overflow-y-auto;
+  }
+
+  /* Reset nested view wrappers inside settings panel — preserve flex chain */
+  .settings-content > .main-view,
+  .settings-content > section {
+    @apply flex flex-col min-h-0 overflow-hidden;
+    flex: 1;
+  }
+
+  .settings-content > .main-view > .view-body,
+  .settings-content > section > .view-body {
+    @apply flex flex-col min-h-0 p-4 overflow-hidden;
+    flex: 1;
+  }
+
+  .settings-content .view-head {
+    @apply hidden;
+  }
+
+  .settings-content .view-body > * {
+    max-width: none;
+  }
+
+  /* ── Settings: larger input areas — give textareas real flex height ── */
+  .settings-content textarea,
+  .settings-content pre,
+  .settings-content .editor-body,
+  .settings-content .code-editor {
+    min-height: 320px;
+    font-size: 13px;
+  }
+
+  .settings-content textarea.flex-1,
+  .settings-content .flex-1 textarea {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .settings-content .view-body {
+    padding: 16px 24px;
+  }
+
+  .settings-loading {
+    @apply grid h-full place-items-center text-sm text-muted;
+  }
+
+  /* ── Vue Transitions: iOS spring ── */
+
+  /* Activity Drawer — slide right */
+  .drawer-enter-active {
+    transition: transform 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                opacity 420ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .drawer-leave-active {
+    transition: transform 480ms cubic-bezier(0.32, 0.72, 0, 1),
+                opacity 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .drawer-enter-from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  .drawer-leave-to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+
+  /* Settings Panel — fade + lift */
+  .panel-overlay-enter-active {
+    transition: opacity 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .panel-overlay-enter-active .settings-panel {
+    transition: transform 480ms cubic-bezier(0.23, 1, 0.32, 1),
+                opacity 480ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .panel-overlay-leave-active {
+    transition: opacity 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .panel-overlay-leave-active .settings-panel {
+    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1),
+                opacity 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .panel-overlay-enter-from {
+    opacity: 0;
+  }
+  .panel-overlay-enter-from .settings-panel {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  .panel-overlay-leave-to {
+    opacity: 0;
+  }
+  .panel-overlay-leave-to .settings-panel {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  /* Settings Tab — slide left/right */
+  .fwd-enter-active,
+  .fwd-leave-active,
+  .bwd-enter-active,
+  .bwd-leave-active {
+    transition: transform 320ms cubic-bezier(0.23, 1, 0.32, 1),
+                opacity 260ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* Forward: old slides left, new slides in from right */
+  .fwd-enter-from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+  .fwd-leave-to {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
+
+  /* Backward: old slides right, new slides in from left */
+  .bwd-enter-from {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
+  .bwd-leave-to {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+
+  /* Route — vertical crossfade (chat ↔ memory) */
+  /* During transition both views overlay via absolute positioning */
+  .route-down-enter-active,
+  .route-down-leave-active,
+  .route-up-enter-active,
+  .route-up-leave-active {
+    position: absolute;
+    inset: 0;
+    transition: transform 400ms cubic-bezier(0.23, 1, 0.32, 1),
+                opacity 350ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* Down: old fades + slides up, new fades in from below */
+  .route-down-enter-from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  .route-down-leave-to {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+
+  /* Up: old fades + slides down, new fades in from above */
+  .route-up-enter-from {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+  .route-up-leave-to {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+
+/* --- Light polish layout: start --- */
+.app-shell {
+  gap: 12px;
+  padding: 12px;
+  background:
+    radial-gradient(circle at top left, rgb(var(--accent) / 0.06), transparent 28rem),
+    linear-gradient(135deg, rgb(var(--bg)), rgb(var(--bg-2)));
+}
+
+.nav-rail,
+.main-view,
+.settings-panel,
+.activity-drawer {
+  border-color: rgb(var(--line));
+  box-shadow: var(--ui-shadow-md);
+}
+
+.nav-rail,
+.main-view {
+  background:
+    linear-gradient(180deg, rgb(var(--surface)), rgb(var(--bg-2) / 0.82));
+  border-radius: 14px;
+}
+
+.nav-rail {
+  top: 12px;
+  height: calc(100dvh - 24px);
+  padding: 10px 8px;
+}
+
+.main-view {
+  height: calc(100dvh - 24px);
+}
+
+.view-head,
+.settings-panel-head {
+  background:
+    linear-gradient(180deg, rgb(var(--surface)), rgb(var(--bg-2)));
+  border-color: rgb(var(--line));
+}
+
+.view-head h1,
+.settings-panel-title {
+  letter-spacing: 0.14em;
+}
+
+.rail-logo {
+  width: 100%;
+  border: 1px solid rgb(var(--line));
+  border-radius: 12px;
+  background: rgb(var(--surface));
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.rail-logo-img {
+  width: 42px;
+  height: 42px;
+  padding: 5px;
+}
+
+.rail-status-strip {
+  min-height: 20px;
+}
+
+.status-dot-indicator {
+  box-shadow: 0 0 0 4px rgb(var(--ok) / 0.12);
+}
+
+.rail-nav-items {
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.rail-nav-btn {
+  height: 48px;
+  border-radius: 12px;
+  border-color: transparent;
+}
+
+.rail-nav-btn:hover {
+  background: rgb(var(--accent-soft) / 0.55);
+  color: rgb(var(--fg));
+  transform: translateY(-1px);
+}
+
+.rail-nav-btn.active {
+  background: linear-gradient(90deg, rgb(var(--accent-soft) / 0.9), rgb(var(--surface)));
+  border-color: rgb(var(--accent) / 0.22);
+  box-shadow: inset 3px 0 0 rgb(var(--accent)), var(--ui-shadow-sm);
+}
+
+.rail-nav-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  opacity: 0.86;
+}
+
+.rail-nav-btn.active .rail-nav-icon,
+.rail-nav-btn:hover .rail-nav-icon {
+  opacity: 1;
+}
+
+.rail-chevron {
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.rail-bottom {
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.rail-expand-btn,
+.rail-clear-btn,
+.icon-button,
+.tool-button,
+.settings-panel-close,
+.settings-tab {
+  border-radius: 10px;
+}
+
+.rail-expand-btn:hover,
+.rail-clear-btn:hover,
+.icon-button:hover,
+.tool-button:hover,
+.settings-panel-close:hover {
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.settings-overlay {
+  backdrop-filter: blur(10px);
+}
+
+.settings-panel {
+  border-radius: 18px;
+  box-shadow: var(--ui-shadow-lg);
+}
+
+.settings-tab-bar {
+  gap: 6px;
+  padding: 8px 16px;
+}
+
+.settings-tab.active {
+  box-shadow: inset 0 -2px 0 rgb(var(--accent));
+}
+/* --- Light polish layout: end --- */

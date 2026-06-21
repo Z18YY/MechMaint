@@ -1,120 +1,133 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject, ref, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppContext } from '../../composables/useAppContext'
-import { formatCompactNumber } from '../../utils/format'
-import { navOrder } from '../../router'
-import { actionAssets, brandAssets } from '../../assets'
+import { actionAssets, brandAssets, navIcon } from '../../assets'
 
 const ctx = useAppContext()
 const route = useRoute()
 
-const navItems = computed(() => {
-  const hints: Record<(typeof navOrder)[number], string> = {
-    chat: '诊断对话',
-    model: '模型配置',
-    tokens: 'Token 使用量',
-    skills: '技能包',
-    tools: '工具权限',
-    knowledge: 'RAG 知识库',
-    scheduler: '定时任务',
-    configs: '配置文件',
-    mcp: '外部工具',
-    memory: '记忆层',
-  }
-  const labels: Record<(typeof navOrder)[number], string> = {
-    chat: 'Chat',
-    model: 'Model',
-    tokens: 'Tokens',
-    skills: 'Skills',
-    tools: 'Tools',
-    knowledge: '知识库',
-    scheduler: '定时任务',
-    configs: '配置文件',
-    mcp: 'MCP',
-    memory: 'Memory',
-  }
-  return navOrder.map((name) => ({
-    name,
-    to: name === 'chat' ? '/chat' : `/${name}`,
-    hint: hints[name],
-    label: labels[name],
-  }))
-})
-
-const counts = computed(() => ({
-  providers: ctx.boot.value?.modelConfig?.providerOptions?.length || 0,
-  tokens: ctx.boot.value?.memory?.tokenTotals?.total || 0,
-  skills: ctx.boot.value?.skills?.length || 0,
-  tools: ctx.boot.value?.tools?.length || 0,
-}))
+// Activity drawer and Settings panel state from App.vue
+const activityOpen = inject<Ref<boolean>>('activityOpen', ref(false))
+const settingsOpen = inject<Ref<boolean>>('settingsOpen', ref(false))
+const railExpanded = inject<Ref<boolean>>('railExpanded', ref(false))
+const toggleRail = inject<() => void>('toggleRail', () => {})
 
 const current = computed(() => ctx.boot.value?.modelConfig?.current)
-const statusIcon = computed(() => {
-  if (ctx.busy.value) return actionAssets.statusBusy
-  if (ctx.status.value === 'error') return actionAssets.statusError
-  return actionAssets.statusOnline
+
+const statusLabel = computed(() => {
+  if (ctx.busy.value) return '运行中'
+  if (ctx.status.value === 'error') return '错误'
+  return '就绪'
 })
+
+interface NavItem {
+  id: string
+  label: string
+  route?: string
+  action?: () => void
+  badge?: number
+}
+
+const navItems = computed<NavItem[]>(() => [
+  {
+    id: 'chat',
+    label: '对话',
+    route: '/chat',
+  },
+  {
+    id: 'activity',
+    label: '动态',
+    action: () => { activityOpen.value = !activityOpen.value },
+  },
+  {
+    id: 'settings',
+    label: '配置',
+    action: () => { settingsOpen.value = !settingsOpen.value },
+  },
+  {
+    id: 'memory',
+    label: '记忆',
+    route: '/memory',
+  },
+])
+
+function isActive(item: NavItem): boolean {
+  if (item.id === 'chat') return route.name === 'chat' || route.path === '/'
+  if (item.id === 'activity') return activityOpen.value
+  if (item.id === 'settings') return settingsOpen.value
+  if (item.id === 'memory') return route.name === 'memory'
+  return false
+}
+
+function handleNav(item: NavItem) {
+  if (item.action) {
+    item.action()
+  }
+}
+
+function itemIcon(item: NavItem) {
+  if (item.id === 'activity') return isActive(item) ? actionAssets.statusBusy : actionAssets.statusOnline
+  if (item.id === 'settings') return navIcon('configs', isActive(item))
+  return navIcon(item.id, isActive(item))
+}
 </script>
 
 <template>
   <aside class="nav-rail">
-    <div class="brand-panel">
-      <div class="brand-logos">
-        <img class="brand-badge" :src="brandAssets.logoXjtu" alt="西安交通大学" />
-        <span class="brand-divider" aria-hidden="true"></span>
-        <img class="brand-badge brand-badge--lab" :src="brandAssets.logoIsm" alt="ISM 课题组" />
-      </div>
-      <div class="brand-text">
-        <p class="brand-title">MechDiag-Agent</p>
-        <p class="brand-subtitle">机械设备诊断工作台</p>
-      </div>
-      <div class="brand-model-row">
-        <p
-          class="brand-provider-pill truncate"
-          :title="`${current?.provider || ''} / ${current?.model || ''}`"
+    <!-- Logo -->
+    <div class="rail-logo" title="MechDiag-Agent">
+      <img class="rail-logo-img" :src="brandAssets.logoXjtu" alt="MD" />
+    </div>
+
+    <!-- Status indicator -->
+    <div class="rail-status-strip" :title="`Status: ${statusLabel} · ${current?.provider || ''}`">
+      <span class="status-dot-indicator" :class="ctx.busy.value ? 'busy' : ctx.status.value === 'error' ? 'error' : 'idle'" />
+    </div>
+
+    <!-- Navigation items -->
+    <nav class="rail-nav-items" aria-label="Primary navigation">
+      <template v-for="item in navItems" :key="item.id">
+        <router-link
+          v-if="item.route"
+          :to="item.route"
+          class="rail-nav-btn"
+          :class="{ active: isActive(item) }"
+          :title="item.label"
         >
-          {{ current?.entryLabel || current?.entryName || `${current?.provider || 'provider'} / ${current?.model || 'model'}` }}
-        </p>
-      </div>
-    </div>
-
-    <div class="rail-status">
-      <span class="status-pill">
-        <img class="status-icon" :src="statusIcon" alt="" width="16" height="16" />
-        {{ ctx.runtimeText() }}
-      </span>
-      <span class="mini-code">single context</span>
-    </div>
-
-    <div class="rail-metrics" aria-label="Agent resources">
-      <div class="metric"><strong>{{ counts.providers }}</strong><span>Models</span></div>
-      <div class="metric"><strong>{{ formatCompactNumber(counts.tokens) }}</strong><span>Tokens</span></div>
-      <div class="metric"><strong>{{ counts.skills }}</strong><span>Skills</span></div>
-      <div class="metric"><strong>{{ counts.tools }}</strong><span>Tools</span></div>
-    </div>
-
-    <nav class="rail-actions" aria-label="Primary navigation">
-      <router-link
-        v-for="item in navItems"
-        :key="item.name"
-        :to="item.to"
-        class="rail-action"
-        :class="{ active: route.name === item.name }"
-      >
-        <div class="nav-label">
-          <span>{{ item.label }}</span>
-          <small>{{ item.hint }}</small>
-        </div>
-      </router-link>
+          <img class="rail-nav-icon" :src="itemIcon(item)" alt="" aria-hidden="true" />
+          <span class="rail-nav-label">{{ item.label }}</span>
+        </router-link>
+        <button
+          v-else
+          class="rail-nav-btn"
+          :class="{ active: isActive(item) }"
+          :title="item.label"
+          @click="handleNav(item)"
+        >
+          <img class="rail-nav-icon" :src="itemIcon(item)" alt="" aria-hidden="true" />
+          <span class="rail-nav-label">{{ item.label }}</span>
+        </button>
+      </template>
     </nav>
 
-    <div class="rail-footer">
-      <button class="tool-button wide asset-button primary-action rail-clear-button" @click="ctx.clearChat()">
-        <img class="action-icon" :src="actionAssets.clear" alt="" width="20" height="20" />
-        <span>清空当前屏幕</span>
+    <!-- Bottom: expand + clear -->
+    <div class="rail-bottom">
+      <button
+        class="rail-expand-btn"
+        :title="railExpanded ? '收起侧栏' : '展开侧栏'"
+        @click="toggleRail"
+      >
+        <span class="rail-nav-icon rail-chevron" :style="{ transform: railExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 220ms ease' }">‹</span>
+        <span v-if="railExpanded" class="rail-expand-label">收起</span>
       </button>
-      <p>清空只影响网页显示，不会删除运行期记忆。</p>
+      <button
+        class="rail-clear-btn"
+        title="清空当前屏幕"
+        @click="ctx.clearChat()"
+      >
+        <img class="rail-nav-icon" :src="actionAssets.clear" alt="" aria-hidden="true" />
+      </button>
     </div>
   </aside>
 </template>
