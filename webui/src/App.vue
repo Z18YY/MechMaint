@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import NavRail from './components/layout/NavRail.vue'
+import ActivityDrawer from './components/layout/ActivityDrawer.vue'
+import SettingsPanel from './components/layout/SettingsPanel.vue'
 import { buildSlashPaletteItems, parseSkillSlashCommand, parseSlashCommand, slashCommands, type SlashCommand } from './commands'
 import { useBootstrap } from './composables/useBootstrap'
 import { useRuntime } from './composables/useRuntime'
@@ -12,6 +14,40 @@ import { brandAssets } from './assets'
 import { formatNumber, usageTypeLabel } from './utils/format'
 
 const router = useRouter()
+
+/* Route slide direction (chat → memory = down, memory → chat = up) */
+const routeOrder = ['/chat', '/memory']
+const routeSlideDir = ref<'route-down' | 'route-up'>('route-down')
+watch(() => router.currentRoute.value.path, (newPath, oldPath) => {
+  const normalize = (p: string) => p === '/' ? '/chat' : p
+  const oldIdx = routeOrder.indexOf(normalize(oldPath))
+  const newIdx = routeOrder.indexOf(normalize(newPath))
+  if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
+    routeSlideDir.value = newIdx > oldIdx ? 'route-down' : 'route-up'
+  }
+})
+
+// NavRail expand/collapse
+const railExpanded = ref(false)
+function toggleRail() {
+  railExpanded.value = !railExpanded.value
+  try { localStorage.setItem('myagent-rail-expanded', String(railExpanded.value)) } catch {}
+}
+// Restore rail state
+onMounted(() => {
+  try {
+    railExpanded.value = localStorage.getItem('myagent-rail-expanded') === 'true'
+  } catch {}
+})
+provide('railExpanded', railExpanded)
+provide('toggleRail', toggleRail)
+
+// Three-track panel state
+const activityOpen = ref(false)
+const settingsOpen = ref(false)
+provide('activityOpen', activityOpen)
+provide('settingsOpen', settingsOpen)
+
 const toast = ref('')
 let toastTimer: number | undefined
 
@@ -554,14 +590,25 @@ provideAppContext({
     </div>
   </div>
 
-  <div v-else class="app-shell">
+  <div v-else class="app-shell" :class="{ 'has-drawer': activityOpen, 'rail-expanded': railExpanded }">
     <NavRail />
-    <router-view v-slot="{ Component }">
-      <keep-alive>
-        <component :is="Component" />
-      </keep-alive>
-    </router-view>
+    <div class="app-main-track">
+      <router-view v-slot="{ Component, route }">
+        <Transition :name="routeSlideDir">
+          <keep-alive>
+            <component :is="Component" :key="route.path" />
+          </keep-alive>
+        </Transition>
+      </router-view>
+      <Transition name="drawer">
+        <ActivityDrawer v-if="activityOpen" @close="activityOpen = false" />
+      </Transition>
+    </div>
   </div>
+
+  <Transition name="panel-overlay">
+    <SettingsPanel v-if="settingsOpen && !loading && !error" @close="settingsOpen = false" />
+  </Transition>
 
   <div class="toast" :class="{ show: toast }" role="status">{{ toast }}</div>
 </template>

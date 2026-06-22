@@ -171,6 +171,7 @@ function removeEntry(idx: number) {
     emit('error', '不能删除当前激活的条目，请先把"激活"切到别的条目再删。')
     return
   }
+  if (!window.confirm(`删除模型条目「${removed.label || removed.name}」？删除后需要保存才会写入配置。`)) return
   entries.value.splice(idx, 1)
   if (entries.value.length === 0) {
     defaultName.value = ''

@@ -19,7 +19,16 @@ const emit = defineEmits<{
 }>()
 
 type MemoryTab = 'long_term' | 'episodes' | 'watchlist' | 'versions'
+const memoryTabs: MemoryTab[] = ['long_term', 'episodes', 'watchlist', 'versions']
 const tab = ref<MemoryTab>('long_term')
+
+/* Slide direction tracking for tab switch animation */
+const slideDir = ref<'fwd' | 'bwd'>('fwd')
+watch(tab, (newId, oldId) => {
+  const oldIdx = memoryTabs.indexOf(oldId)
+  const newIdx = memoryTabs.indexOf(newId)
+  slideDir.value = newIdx > oldIdx ? 'fwd' : 'bwd'
+})
 
 const longTermDraft = ref('')
 const longTermPreview = ref(false)
@@ -188,129 +197,133 @@ function formatNumber(value?: number) {
       <span>暂无记忆数据。</span>
     </div>
 
-    <div v-else-if="tab === 'long_term'" class="editor flex-1">
-      <div class="editor-title">
-        <span>MEMORY.local.md</span>
-        <button class="badge preview-toggle" :class="{ active: longTermPreview }" @click="longTermPreview = !longTermPreview">
-          {{ longTermPreview ? '编辑' : '预览' }}
-        </button>
-      </div>
-      <div v-if="longTermPreview" class="skill-preview">
-        <MarkdownBlock :content="longTermDraft" />
-      </div>
-      <textarea v-else v-model="longTermDraft" />
-      <div class="editor-actions">
-        <span class="status-pill">保存后刷新 Agent 上下文</span>
-        <button class="tool-button ink asset-button primary-action" @click="saveLongTerm">
-          <img class="action-icon" :src="actionAssets.save" alt="" width="18" height="18" />
-          <span>保存</span>
-        </button>
-      </div>
-    </div>
-
-    <div v-else-if="tab === 'watchlist'" class="editor flex-1">
-      <div class="editor-title">
-        <span>memory/watchlist.md</span>
-        <button class="badge preview-toggle" @click="emit('checkWatchlist')">手动检查</button>
-      </div>
-      <div v-if="watchlistDecision" class="memory-stats-grid">
-        <div class="memory-stat-card" :class="{ warning: watchlistDecision.action === 'run' }">
-          <span>最近决策</span>
-          <strong>{{ watchlistDecision.action || 'skip' }}</strong>
-          <small>{{ watchlistDecision.reason || '暂无原因' }}</small>
-        </div>
-        <div class="memory-stat-card">
-          <span>决策模型</span>
-          <strong>{{ watchlistDecision.modelRole || 'unknown' }}</strong>
-          <small>{{ watchlistDecision.provider || '-' }} · {{ watchlistDecision.model || '-' }}</small>
-        </div>
-      </div>
-      <textarea v-model="watchlistDraft" />
-      <div class="editor-actions">
-        <span class="status-pill">Scheduler 会周期检查 Watchlist</span>
-        <button class="tool-button ink asset-button primary-action" @click="saveWatchlist">
-          <img class="action-icon" :src="actionAssets.save" alt="" width="18" height="18" />
-          <span>保存</span>
-        </button>
-      </div>
-    </div>
-
-    <div v-else-if="tab === 'versions'" class="split-body memory-body">
-      <div class="resource-list episode-list">
-        <div
-          v-for="version in versions"
-          :key="version.id"
-          class="list-item episode-card"
-          :class="{ active: versionDetail?.version.id === version.id }"
-          @click="selectVersion(version.id)"
-        >
-          <div class="min-w-0">
-            <div class="item-title">{{ version.label || version.relPath }}</div>
-            <div class="item-desc">{{ version.target }} · {{ version.reason }}</div>
-            <div class="item-desc">{{ new Date(version.createdAt * 1000).toLocaleString('zh-CN', { hour12: false }) }}</div>
+    <template v-else>
+      <Transition :name="slideDir" mode="out-in">
+        <div v-if="tab === 'long_term'" key="long_term" class="editor flex-1">
+          <div class="editor-title">
+            <span>MEMORY.local.md</span>
+            <button class="badge preview-toggle" :class="{ active: longTermPreview }" @click="longTermPreview = !longTermPreview">
+              {{ longTermPreview ? '编辑' : '预览' }}
+            </button>
           </div>
-          <span class="badge">{{ formatBytes(version.bytes) }}</span>
-        </div>
-        <div v-if="!versions.length" class="empty-note">还没有版本快照。</div>
-      </div>
-
-      <div v-if="versionLoading" class="empty-state illustrated-empty">
-        <span>加载中...</span>
-      </div>
-      <div v-else-if="!versionDetail" class="empty-state illustrated-empty">
-        <img :src="emptyAssets.memory" alt="" />
-        <span>选择一个版本以查看 diff。</span>
-      </div>
-      <div v-else class="editor flex-1">
-        <div class="editor-title">
-          <span>{{ versionDetail.version.relPath }}</span>
-          <button class="badge preview-toggle" @click="emit('restoreVersion', versionDetail.version.id)">恢复</button>
-        </div>
-        <pre class="memory-diff-preview">{{ versionDetail.diff || '当前内容与该版本一致。' }}</pre>
-        <div class="editor-actions">
-          <span class="status-pill">{{ versionDetail.version.id }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div v-else class="split-body memory-body">
-      <div class="resource-list episode-list">
-        <div v-for="path in sortedEpisodes" :key="path" class="list-item episode-card" :class="{ active: selectedEpisode?.date === path.split('/').pop()?.replace('.md', '') }" @click="selectEpisode(path)">
-          <div class="min-w-0">
-            <div class="item-title">{{ path.split('/').pop()?.replace('.md', '') }}</div>
-            <div class="item-desc">{{ path }}</div>
+          <div v-if="longTermPreview" class="skill-preview">
+            <MarkdownBlock :content="longTermDraft" />
           </div>
-          <span class="badge">md</span>
+          <textarea v-else v-model="longTermDraft" />
+          <div class="editor-actions">
+            <span class="status-pill">保存后刷新 Agent 上下文</span>
+            <button class="tool-button ink asset-button primary-action" @click="saveLongTerm">
+              <img class="action-icon" :src="actionAssets.save" alt="" width="18" height="18" />
+              <span>保存</span>
+            </button>
+          </div>
         </div>
-        <div v-if="!sortedEpisodes.length" class="empty-note">还没有情景记忆。</div>
-      </div>
 
-      <div v-if="episodeLoading" class="empty-state illustrated-empty">
-        <span>加载中...</span>
-      </div>
-      <div v-else-if="!selectedEpisode" class="empty-state illustrated-empty">
-        <img :src="emptyAssets.memory" alt="" />
-        <span>选择一个情景记忆文件以查看或编辑。</span>
-      </div>
-      <div v-else class="editor flex-1">
-        <div class="editor-title">
-          <span>{{ selectedEpisode.date }}.md</span>
-          <button class="badge preview-toggle" :class="{ active: episodePreview }" @click="episodePreview = !episodePreview">
-            {{ episodePreview ? '编辑' : '预览' }}
-          </button>
+        <div v-else-if="tab === 'watchlist'" key="watchlist" class="editor flex-1">
+          <div class="editor-title">
+            <span>memory/watchlist.md</span>
+            <button class="badge preview-toggle" @click="emit('checkWatchlist')">手动检查</button>
+          </div>
+          <div v-if="watchlistDecision" class="memory-stats-grid">
+            <div class="memory-stat-card" :class="{ warning: watchlistDecision.action === 'run' }">
+              <span>最近决策</span>
+              <strong>{{ watchlistDecision.action || 'skip' }}</strong>
+              <small>{{ watchlistDecision.reason || '暂无原因' }}</small>
+            </div>
+            <div class="memory-stat-card">
+              <span>决策模型</span>
+              <strong>{{ watchlistDecision.modelRole || 'unknown' }}</strong>
+              <small>{{ watchlistDecision.provider || '-' }} · {{ watchlistDecision.model || '-' }}</small>
+            </div>
+          </div>
+          <textarea v-model="watchlistDraft" />
+          <div class="editor-actions">
+            <span class="status-pill">Scheduler 会周期检查 Watchlist</span>
+            <button class="tool-button ink asset-button primary-action" @click="saveWatchlist">
+              <img class="action-icon" :src="actionAssets.save" alt="" width="18" height="18" />
+              <span>保存</span>
+            </button>
+          </div>
         </div>
-        <div v-if="episodePreview" class="skill-preview">
-          <MarkdownBlock :content="episodeDraft" />
+
+        <div v-else-if="tab === 'versions'" key="versions" class="split-body memory-body">
+          <div class="resource-list episode-list">
+            <div
+              v-for="version in versions"
+              :key="version.id"
+              class="list-item episode-card"
+              :class="{ active: versionDetail?.version.id === version.id }"
+              @click="selectVersion(version.id)"
+            >
+              <div class="min-w-0">
+                <div class="item-title">{{ version.label || version.relPath }}</div>
+                <div class="item-desc">{{ version.target }} · {{ version.reason }}</div>
+                <div class="item-desc">{{ new Date(version.createdAt * 1000).toLocaleString('zh-CN', { hour12: false }) }}</div>
+              </div>
+              <span class="badge">{{ formatBytes(version.bytes) }}</span>
+            </div>
+            <div v-if="!versions.length" class="empty-note">还没有版本快照。</div>
+          </div>
+
+          <div v-if="versionLoading" class="empty-state illustrated-empty">
+            <span>加载中...</span>
+          </div>
+          <div v-else-if="!versionDetail" class="empty-state illustrated-empty">
+            <img :src="emptyAssets.memory" alt="" />
+            <span>选择一个版本以查看 diff。</span>
+          </div>
+          <div v-else class="editor flex-1">
+            <div class="editor-title">
+              <span>{{ versionDetail.version.relPath }}</span>
+              <button class="badge preview-toggle" @click="emit('restoreVersion', versionDetail.version.id)">恢复</button>
+            </div>
+            <pre class="memory-diff-preview">{{ versionDetail.diff || '当前内容与该版本一致。' }}</pre>
+            <div class="editor-actions">
+              <span class="status-pill">{{ versionDetail.version.id }}</span>
+            </div>
+          </div>
         </div>
-        <textarea v-else v-model="episodeDraft" />
-        <div class="editor-actions">
-          <span class="status-pill">{{ selectedEpisode.date }}</span>
-          <button class="tool-button ink asset-button primary-action" @click="saveEpisode">
-            <img class="action-icon" :src="actionAssets.save" alt="" width="18" height="18" />
-            <span>保存</span>
-          </button>
+
+        <div v-else key="episodes" class="split-body memory-body">
+          <div class="resource-list episode-list">
+            <div v-for="path in sortedEpisodes" :key="path" class="list-item episode-card" :class="{ active: selectedEpisode?.date === path.split('/').pop()?.replace('.md', '') }" @click="selectEpisode(path)">
+              <div class="min-w-0">
+                <div class="item-title">{{ path.split('/').pop()?.replace('.md', '') }}</div>
+                <div class="item-desc">{{ path }}</div>
+              </div>
+              <span class="badge">md</span>
+            </div>
+            <div v-if="!sortedEpisodes.length" class="empty-note">还没有情景记忆。</div>
+          </div>
+
+          <div v-if="episodeLoading" class="empty-state illustrated-empty">
+            <span>加载中...</span>
+          </div>
+          <div v-else-if="!selectedEpisode" class="empty-state illustrated-empty">
+            <img :src="emptyAssets.memory" alt="" />
+            <span>选择一个情景记忆文件以查看或编辑。</span>
+          </div>
+          <div v-else class="editor flex-1">
+            <div class="editor-title">
+              <span>{{ selectedEpisode.date }}.md</span>
+              <button class="badge preview-toggle" :class="{ active: episodePreview }" @click="episodePreview = !episodePreview">
+                {{ episodePreview ? '编辑' : '预览' }}
+              </button>
+            </div>
+            <div v-if="episodePreview" class="skill-preview">
+              <MarkdownBlock :content="episodeDraft" />
+            </div>
+            <textarea v-else v-model="episodeDraft" />
+            <div class="editor-actions">
+              <span class="status-pill">{{ selectedEpisode.date }}</span>
+              <button class="tool-button ink asset-button primary-action" @click="saveEpisode">
+                <img class="action-icon" :src="actionAssets.save" alt="" width="18" height="18" />
+                <span>保存</span>
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      </Transition>
+    </template>
   </div>
 </template>

@@ -1,9 +1,16 @@
+/* ── Tablet: ≤ 1024px ── */
 @media (max-width: 1024px) {
   .app-shell {
-    grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
   }
 
-.scheduler-layout {
+  .activity-drawer {
+    width: 300px;
+    min-width: 300px;
+    max-width: 300px;
+  }
+
+  .scheduler-layout {
     grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
@@ -14,6 +21,7 @@
   }
 }
 
+/* ── Mobile: ≤ 820px ── */
 @media (max-width: 820px) {
   .app-shell {
     @apply block space-y-4 p-3;
@@ -28,8 +36,19 @@
     @apply gap-3;
   }
 
+  .nav-rail.collapsed {
+    @apply flex-row flex-wrap;
+    min-width: 100%;
+    max-width: 100%;
+    width: 100%;
+  }
+
   .rail-actions {
     @apply grid max-h-none grid-cols-2 overflow-visible pr-0;
+  }
+
+  .rail-actions.collapsed {
+    @apply flex flex-row flex-wrap;
   }
 
   .rail-metrics {
@@ -122,7 +141,7 @@
   }
 
   .avatar {
-    @apply size-12 rounded-[1rem];
+    @apply size-10;
   }
 
   .activity-summary,
@@ -197,12 +216,1000 @@
     width: 2.8rem;
     height: 2.8rem;
   }
+
+  /* Activity Drawer: full-screen overlay on mobile */
+  .activity-drawer {
+    @apply fixed inset-0 z-40;
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    animation: slide-in-right 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
+/* ── Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
   .activity-card.running .activity-status-dot,
   .agent-node.running::before,
   .pending-dot {
     animation: none;
   }
+
+  .nav-rail.collapsed {
+    transition: none;
+  }
+
+  .rail-collapse-icon {
+    transition: none;
+  }
 }
+
+/* --- Light polish responsive: start --- */
+@media (max-width: 820px) {
+  .app-shell {
+    padding: 10px;
+  }
+
+  .nav-rail {
+    border-radius: 14px;
+  }
+
+  .rail-nav-items {
+    gap: 4px;
+  }
+
+  .rail-nav-btn,
+  .rail-expand-btn,
+  .rail-clear-btn {
+    min-height: 44px;
+  }
+
+  .composer-wrap {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .activity-drawer {
+    border-radius: 0;
+  }
+}
+/* --- Light polish responsive: end --- */
+
+/* --- System refinement pass: start --- */
+:root {
+  --ui-radius-xs: 8px;
+  --ui-radius-sm: 10px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 18px;
+  --ui-card-border: rgb(var(--line) / 0.72);
+  --ui-card-bg: rgb(var(--surface) / 0.94);
+  --ui-card-muted: rgb(var(--bg-2) / 0.72);
+  --ui-shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 24px rgb(15 23 42 / 0.045);
+  --ui-shadow-card-hover: 0 2px 5px rgb(15 23 42 / 0.06), 0 16px 32px rgb(15 23 42 / 0.075);
+}
+
+body {
+  text-rendering: geometricPrecision;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgb(var(--muted) / 0.42);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--fg-2) / 0.55);
+  background-clip: padding-box;
+}
+
+.app-shell {
+  background:
+    radial-gradient(circle at 10% 2%, rgb(var(--accent) / 0.08), transparent 26rem),
+    radial-gradient(circle at 96% 8%, rgb(var(--warn) / 0.05), transparent 24rem),
+    linear-gradient(180deg, rgb(255 255 255), rgb(var(--bg-2)));
+}
+
+.main-view,
+.settings-panel,
+.activity-drawer {
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-md);
+}
+
+.nav-rail {
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.view-head,
+.activity-drawer-head,
+.settings-top {
+  min-height: 56px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.98), rgb(var(--surface) / 0.92));
+  backdrop-filter: blur(12px);
+}
+
+.view-head h1,
+.settings-brand h2,
+.activity-drawer-title,
+.scheduler-section-head h2 {
+  letter-spacing: 0.06em;
+}
+
+.view-head p,
+.settings-brand p,
+.activity-drawer-sub,
+.scheduler-section-head p {
+  color: rgb(var(--fg-2));
+}
+
+.rail-nav-btn,
+.rail-expand-btn,
+.rail-clear-btn,
+.icon-button,
+.tool-button,
+.composer-tool,
+.send-button,
+.attach-button,
+.slash-hint-button,
+.mode-button {
+  border-radius: var(--ui-radius-sm);
+}
+
+.rail-nav-btn {
+  min-height: 46px;
+}
+
+.rail-nav-btn:hover {
+  background: rgb(var(--accent) / 0.06);
+  color: rgb(var(--fg));
+}
+
+.rail-nav-btn.active {
+  box-shadow: inset 3px 0 0 rgb(var(--accent));
+  background: linear-gradient(90deg, rgb(var(--accent) / 0.12), rgb(var(--accent) / 0.055));
+}
+
+.rail-nav-icon,
+.nav-icon-only,
+.icon-button,
+.scheduler-job-icon,
+.scheduler-stamp img,
+.activity-rail,
+.mini-tool-icon,
+.model-test-icon,
+.skill-card-icon,
+.empty-state img {
+  border-radius: var(--ui-radius-sm);
+}
+
+input,
+select,
+textarea,
+.form-input,
+.form-select,
+.code-editor,
+.editor-body {
+  border-radius: var(--ui-radius-sm);
+  background: rgb(var(--surface) / 0.94);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.72);
+}
+
+input:hover,
+select:hover,
+textarea:hover,
+.form-input:hover,
+.form-select:hover {
+  border-color: rgb(var(--line-2));
+}
+
+label,
+.form-label,
+.model-form-v2 .form-label {
+  color: rgb(var(--fg-2));
+  letter-spacing: 0.05em;
+}
+
+.tool-button {
+  min-height: 36px;
+  box-shadow: 0 1px 1px rgb(15 23 42 / 0.03);
+}
+
+.tool-button:hover {
+  box-shadow: 0 4px 12px rgb(var(--accent) / 0.10);
+}
+
+.tool-button.ink,
+.primary-action,
+.send-button:not(:disabled) {
+  box-shadow: 0 8px 18px rgb(var(--accent) / 0.18);
+}
+
+.tool-button.danger {
+  box-shadow: none;
+}
+
+.settings-panel {
+  overflow: hidden;
+  border-color: rgb(var(--line) / 0.82);
+  background: rgb(var(--surface) / 0.96);
+}
+
+.settings-content {
+  background:
+    linear-gradient(180deg, rgb(var(--bg-2) / 0.42), rgb(var(--surface) / 0.92));
+}
+
+.settings-nav {
+  background: rgb(var(--bg-2) / 0.55);
+}
+
+.settings-nav button {
+  min-height: 40px;
+  border-radius: var(--ui-radius-sm);
+}
+
+.settings-nav button:hover {
+  background: rgb(var(--surface) / 0.82);
+}
+
+.settings-nav button.active {
+  box-shadow: inset 0 -2px 0 rgb(var(--accent));
+}
+
+.split-body,
+.config-layout,
+.memory-body,
+.scheduler-layout,
+.entry-layout,
+.model-panel-shell,
+.tokens-overview,
+.tokens-models,
+.tokens-cache {
+  gap: 14px;
+}
+
+.scheduler-roster,
+.scheduler-timeline,
+.scheduler-detail,
+.model-bars-card,
+.model-list-card,
+.skill-preview,
+.memory-diff-preview,
+.empty-note,
+.control-card,
+.activity-card,
+.agent-node-head,
+.agent-node-body,
+.agent-message,
+.mini-tool,
+.scheduler-run,
+.scheduler-meta-grid span,
+.tokens-quick-grid span,
+.memory-stat-card,
+.knowledge-hit,
+.skill-card {
+  border-color: var(--ui-card-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-card-bg);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.scheduler-roster,
+.scheduler-timeline,
+.scheduler-detail {
+  overflow: hidden;
+}
+
+.skill-card:hover,
+.scheduler-job-row:hover,
+.knowledge-hit:hover,
+.activity-card[open],
+.model-bars-card:hover,
+.model-list-card:hover {
+  border-color: rgb(var(--accent) / 0.34);
+  box-shadow: var(--ui-shadow-card-hover);
+}
+
+.scheduler-job-row,
+.skill-card,
+.knowledge-hit,
+.entry-list button,
+.model-entry-card,
+.tool-card,
+.memory-version-card {
+  border-radius: var(--ui-radius-md);
+}
+
+.scheduler-job-row.active,
+.skill-card.active,
+.entry-list button.active,
+.model-entry-card.active {
+  background:
+    linear-gradient(90deg, rgb(var(--accent) / 0.12), rgb(var(--surface) / 0.96));
+  box-shadow:
+    inset 3px 0 0 rgb(var(--accent)),
+    var(--ui-shadow-card);
+}
+
+.scheduler-kind-pill,
+.scheduler-status-pill,
+.scheduler-job-row em,
+.scheduler-job-row small,
+.activity-timeline-badge,
+.activity-meta em,
+.activity-meta time,
+.agent-role-badge,
+.agent-state-badge,
+.agent-duration,
+.status-pill,
+.mini-code,
+.tokens-pill,
+.memory-tab,
+.skill-badge-row span,
+.skill-editor-badges span {
+  border-radius: 999px;
+}
+
+.scheduler-job-row small,
+.scheduler-stamp span,
+.scheduler-meta-grid strong,
+.tokens-quick-grid strong,
+.memory-stat-card strong,
+.activity-meta time,
+.agent-duration,
+.mini-code,
+.brand-provider-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduler-section-head,
+.tokens-head,
+.model-action-bar,
+.skill-editor-header {
+  border-radius: var(--ui-radius-md);
+}
+
+.scheduler-section-head,
+.tokens-head,
+.model-action-bar {
+  background: rgb(var(--surface) / 0.76);
+}
+
+.scheduler-empty,
+.empty-state,
+.activity-drawer-empty {
+  color: rgb(var(--fg-2));
+}
+
+.scheduler-empty img,
+.illustrated-empty img,
+.empty-state img {
+  opacity: 0.9;
+  filter: drop-shadow(0 10px 16px rgb(15 23 42 / 0.08));
+}
+
+.composer-wrap {
+  background:
+    linear-gradient(180deg, transparent, rgb(var(--bg) / 0.92) 22%, rgb(var(--bg)));
+}
+
+.composer-box,
+.bubble,
+.scheduler-trigger-card,
+.plan-markdown,
+.ask-question,
+.plan-assumptions,
+.plan-comments,
+.activity-detail {
+  border-radius: var(--ui-radius-md);
+}
+
+.bubble {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+.markdown-body pre,
+.markdown-body code,
+.scheduler-job-schedule,
+.skill-card-path,
+.row-model,
+.model-list td.num,
+.model-list th.num {
+  font-variant-ligatures: none;
+}
+
+.toast {
+  border-radius: 999px;
+  box-shadow: var(--ui-shadow-lg);
+}
+
+@media (max-width: 1024px) {
+  .settings-content .scheduler-layout {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 820px) {
+  .main-view,
+  .settings-panel,
+  .nav-rail {
+    border-radius: var(--ui-radius-md);
+  }
+
+  .settings-content .scheduler-layout,
+  .scheduler-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .view-head,
+  .activity-drawer-head,
+  .settings-top {
+    min-height: 52px;
+  }
+
+  .tool-button,
+  input,
+  select,
+  textarea {
+    min-height: 42px;
+  }
+}
+/* --- System refinement pass: end --- */
+
+/* --- Information architecture pass: start --- */
+:root {
+  --level-title: 15px;
+  --level-section: 13px;
+  --level-body: 12px;
+  --level-meta: 11px;
+  --level-muted: 10px;
+}
+
+.view-head,
+.settings-panel-head,
+.settings-tab-bar,
+.panel-toolbar,
+.scheduler-section-head,
+.editor-title,
+.entry-editor-head,
+.model-action-bar,
+.tokens-head {
+  position: relative;
+}
+
+.view-head::before,
+.settings-panel-head::before,
+.scheduler-section-head::before,
+.editor-title::before,
+.entry-editor-head::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 999px;
+  background: rgb(var(--accent) / 0.55);
+  opacity: 0.86;
+}
+
+.view-head,
+.scheduler-section-head,
+.editor-title,
+.entry-editor-head {
+  padding-left: max(1rem, 18px);
+}
+
+.view-head h1,
+.settings-panel-title,
+.scheduler-section-head h2,
+.entry-editor-head h3,
+.skill-editor-name,
+.tool-card-name,
+.skill-card-name,
+.stat-card-value,
+.scheduler-stamp strong {
+  font-size: var(--level-title);
+  line-height: 1.35;
+  font-weight: 800;
+  color: rgb(var(--fg));
+}
+
+.editor-title,
+.stat-card-label,
+.form-label,
+.scheduler-meta-grid b,
+.tokens-quick-grid em,
+.memory-stat-card span,
+.activity-kicker {
+  font-size: var(--level-muted);
+  line-height: 1.35;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(var(--fg-2));
+}
+
+.view-head p,
+.settings-panel-sub,
+.scheduler-section-head p,
+.tool-card-desc,
+.skill-card-desc,
+.empty-note,
+.scheduler-empty span,
+.stat-card-hint {
+  font-size: var(--level-body);
+  line-height: 1.65;
+  color: rgb(var(--fg-2));
+}
+
+.settings-tab-bar {
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background:
+    linear-gradient(180deg, rgb(var(--surface)), rgb(var(--bg-2) / 0.72));
+}
+
+.settings-tab {
+  min-height: 42px;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: rgb(var(--fg-2));
+}
+
+.settings-tab-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(var(--surface) / 0.72);
+}
+
+.settings-tab-icon img {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.settings-tab-label {
+  font-size: 12px;
+  font-weight: 760;
+  letter-spacing: 0.02em;
+}
+
+.settings-tab:hover {
+  border-color: rgb(var(--accent) / 0.22);
+  background: rgb(var(--accent) / 0.065);
+  color: rgb(var(--fg));
+}
+
+.settings-tab.active {
+  border-color: rgb(var(--accent) / 0.42);
+  background:
+    linear-gradient(180deg, rgb(var(--accent) / 0.14), rgb(var(--accent) / 0.07));
+  color: rgb(var(--accent));
+  box-shadow: inset 0 -2px 0 rgb(var(--accent)), 0 8px 18px rgb(var(--accent) / 0.10);
+}
+
+.settings-tab.active .settings-tab-icon {
+  background: rgb(var(--surface));
+}
+
+.settings-panel-icon {
+  border-radius: 10px;
+}
+
+.settings-panel-icon img {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.settings-content {
+  min-height: 0;
+}
+
+.settings-content .view-body,
+.settings-content .panel-content,
+.panel-scroll,
+.scheduler-job-list,
+.scheduler-run-scroll,
+.scheduler-detail-body,
+.skill-preview,
+.memory-diff-preview,
+.tokens-body {
+  scrollbar-gutter: stable;
+}
+
+.settings-content .view-body,
+.settings-content .panel-content {
+  overflow: hidden;
+}
+
+.panel-scroll,
+.scheduler-job-list,
+.scheduler-run-scroll,
+.scheduler-detail-body,
+.tokens-body,
+.skill-preview,
+.memory-diff-preview {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panel-toolbar {
+  gap: 10px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid rgb(var(--line) / 0.68);
+  background: rgb(var(--surface) / 0.72);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.panel-toolbar .filter-wrap {
+  min-width: min(20rem, 100%);
+}
+
+.split-body,
+.entry-layout,
+.scheduler-layout,
+.config-layout,
+.memory-body {
+  min-height: 0;
+}
+
+.scheduler-layout {
+  align-items: stretch;
+}
+
+.scheduler-roster {
+  display: flex;
+  flex-direction: column;
+}
+
+.scheduler-create {
+  flex-shrink: 0;
+  border-top: 1px solid rgb(var(--line) / 0.72);
+  background:
+    linear-gradient(180deg, rgb(var(--surface) / 0.92), rgb(var(--bg-2) / 0.55));
+}
+
+.scheduler-create-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.scheduler-create-head strong {
+  font-size: var(--level-section);
+  font-weight: 800;
+  color: rgb(var(--fg));
+}
+
+.scheduler-create-head span {
+  font-size: var(--level-meta);
+  line-height: 1.55;
+  color: rgb(var(--fg-2));
+}
+
+.scheduler-detail-body {
+  padding-bottom: 12px;
+}
+
+.scheduler-action-grid,
+.editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgb(var(--line) / 0.68);
+  background:
+    linear-gradient(180deg, rgb(var(--surface) / 0.68), rgb(var(--surface)));
+  backdrop-filter: blur(10px);
+}
+
+.scheduler-job-row,
+.skill-card,
+.tool-card,
+.knowledge-hit,
+.entry-list button,
+.model-entry-card,
+.scheduler-run,
+.activity-card,
+.control-card,
+.stat-card,
+.memory-stat-card {
+  padding: 12px;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 160ms ease;
+}
+
+.scheduler-job-row:hover,
+.skill-card:hover,
+.tool-card:hover,
+.knowledge-hit:hover,
+.entry-list button:hover,
+.model-entry-card:hover {
+  transform: translateY(-1px);
+}
+
+.scheduler-job-row strong,
+.skill-card-name,
+.tool-card-name,
+.row-model,
+.activity-main strong,
+.agent-node-title strong,
+.knowledge-hit strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduler-job-meta,
+.skill-badge-row,
+.scheduler-tool-cloud,
+.activity-meta,
+.tokens-pill-group,
+.memory-tabs {
+  gap: 6px;
+}
+
+.scheduler-job-schedule,
+.scheduler-job-kind,
+.badge,
+.filter-badge,
+.status-pill,
+.scheduler-kind-pill,
+.scheduler-status-pill,
+.activity-timeline-badge,
+.activity-meta em,
+.activity-meta time,
+.agent-role-badge,
+.agent-state-badge,
+.agent-duration {
+  display: inline-flex;
+  min-height: 22px;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px;
+  border: 1px solid rgb(var(--line) / 0.68);
+  background: rgb(var(--surface) / 0.78);
+  color: rgb(var(--fg-2));
+  line-height: 1.2;
+}
+
+.scheduler-status-pill.working,
+.scheduler-job-row.active em,
+.badge.green {
+  border-color: rgb(var(--ok) / 0.32);
+  background: rgb(var(--ok) / 0.10);
+  color: rgb(var(--ok));
+}
+
+.scheduler-status-pill.error,
+.scheduler-job-row.error em {
+  border-color: rgb(var(--err) / 0.32);
+  background: rgb(var(--err) / 0.10);
+  color: rgb(var(--err));
+}
+
+.tool-button.danger {
+  border-color: rgb(var(--err) / 0.34);
+  background: rgb(var(--err) / 0.075);
+}
+
+.tool-button.danger:hover:not(:disabled) {
+  border-color: rgb(var(--err) / 0.72);
+  background: rgb(var(--err) / 0.12);
+  color: rgb(var(--err));
+  box-shadow: 0 8px 18px rgb(var(--err) / 0.12);
+}
+
+.tool-button:disabled,
+.icon-button:disabled,
+.settings-tab:disabled,
+.rail-nav-btn:disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.tool-button:disabled::after,
+.icon-button:disabled::after {
+  content: '';
+  width: 0;
+}
+
+.form-row {
+  min-width: 0;
+}
+
+.form-row input,
+.form-row select,
+.form-row textarea,
+.scheduler-create input,
+.scheduler-create select,
+.scheduler-create textarea,
+.scheduler-detail-body input,
+.scheduler-detail-body textarea,
+.field-input {
+  min-height: 40px;
+  padding: 9px 12px;
+  line-height: 1.55;
+}
+
+.scheduler-create textarea,
+.scheduler-detail-body textarea,
+.editor textarea {
+  line-height: 1.65;
+}
+
+.scheduler-check {
+  min-height: 34px;
+  padding: 7px 9px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid rgb(var(--line) / 0.62);
+  background: rgb(var(--surface) / 0.64);
+  color: rgb(var(--fg-2));
+}
+
+.scheduler-check input {
+  accent-color: rgb(var(--accent));
+}
+
+.empty-state,
+.scheduler-empty,
+.settings-loading,
+.empty-note {
+  border-radius: var(--ui-radius-md);
+}
+
+.scheduler-empty {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed rgb(var(--line-2) / 0.82);
+  background:
+    radial-gradient(circle at center, rgb(var(--accent) / 0.055), transparent 18rem),
+    rgb(var(--bg-2) / 0.44);
+}
+
+.scheduler-empty strong,
+.empty-state strong {
+  font-size: var(--level-section);
+  font-weight: 800;
+  color: rgb(var(--fg));
+}
+
+.empty-note,
+.settings-loading {
+  padding: 14px;
+  border: 1px dashed rgb(var(--line-2) / 0.76);
+  background: rgb(var(--bg-2) / 0.48);
+}
+
+.stat-card,
+.tokens-quick-grid span,
+.scheduler-meta-grid span,
+.memory-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stat-card strong,
+.stat-card-value,
+.scheduler-meta-grid span,
+.tokens-quick-grid strong,
+.memory-stat-card strong,
+.model-list td.num,
+.model-list th.num,
+.cache-value,
+.scheduler-message-top span,
+.scheduler-job-schedule,
+.brand-provider-pill,
+time {
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduler-meta-grid span,
+.knowledge-hit small,
+.skill-card-path,
+.tool-card-desc,
+.activity-timeline-summary {
+  overflow-wrap: anywhere;
+}
+
+.table-like {
+  overflow: hidden;
+  border: 1px solid rgb(var(--line) / 0.72);
+  border-radius: var(--ui-radius-md);
+  background: rgb(var(--surface) / 0.82);
+}
+
+.table-row {
+  min-width: 0;
+}
+
+.table-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table-head {
+  color: rgb(var(--fg-2));
+  background: rgb(var(--bg-2) / 0.72);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role='tab']:focus-visible,
+[aria-current='true']:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.54);
+  outline-offset: 2px;
+}
+
+[aria-current='true'] {
+  scroll-margin-block: 16px;
+}
+
+@media (max-width: 1024px) {
+  .settings-tab-bar {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+
+  .settings-tab {
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 820px) {
+  .view-head::before,
+  .settings-panel-head::before,
+  .scheduler-section-head::before,
+  .editor-title::before,
+  .entry-editor-head::before {
+    top: 12px;
+    bottom: 12px;
+  }
+
+  .settings-tab {
+    min-height: 44px;
+  }
+
+  .scheduler-action-grid,
+  .editor-actions {
+    position: static;
+  }
+}
+/* --- Information architecture pass: end --- */

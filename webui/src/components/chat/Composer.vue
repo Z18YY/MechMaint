@@ -28,6 +28,9 @@ const drafts = ref<AttachmentRef[]>([])
 const uploading = ref<Set<string>>(new Set())
 const dragActive = ref(false)
 const modeMenuOpen = ref(false)
+const contextRingEl = ref<HTMLElement | null>(null)
+const contextHover = ref(false)
+const contextPos = ref({ top: 0, right: 0 })
 
 const ACCEPT_LIST =
   'image/png,image/jpeg,image/webp,image/gif,application/pdf,application/json,text/csv,text/plain,text/markdown'
@@ -165,6 +168,23 @@ function selectMode(mode: 'ask_before_edit' | 'auto' | 'plan') {
   input.value?.focus()
 }
 
+function onContextRingEnter() {
+  const el = contextRingEl.value
+  if (el) {
+    const rect = el.getBoundingClientRect()
+    const GAP = 12
+    contextPos.value = {
+      top: rect.top - GAP,
+      right: window.innerWidth - rect.right - rect.width / 2,
+    }
+  }
+  contextHover.value = true
+}
+
+function onContextRingLeave() {
+  contextHover.value = false
+}
+
 function scheduleModeMenuClose() {
   window.setTimeout(() => {
     modeMenuOpen.value = false
@@ -239,9 +259,9 @@ function removeDraft(idx: number) {
 const pct = computed(() => (props.contextMax > 0 ? props.contextUsed / props.contextMax : 0))
 const arcLength = computed(() => Math.min(Math.round(pct.value * 100), 100))
 const arcColor = computed(() => {
-  if (pct.value <= 0.5) return 'rgb(var(--jade))'
-  if (pct.value <= 0.8) return 'rgb(var(--amber))'
-  return 'rgb(var(--seal))'
+  if (pct.value <= 0.5) return 'rgb(var(--ok))'
+  if (pct.value <= 0.8) return 'rgb(var(--warn))'
+  return 'rgb(var(--err))'
 })
 const percentLabel = computed(() => `${Math.min(Math.round(pct.value * 100), 100)}%`)
 const contextLabel = computed(() => `上下文长度 ${fmt(props.contextUsed)} / ${fmt(props.contextMax)}，已用 ${percentLabel.value}`)
@@ -312,7 +332,7 @@ const sendDisabled = computed(() => !props.busy && !value.value.trim() && drafts
         @remove="removeDraft(i)"
       />
       <div v-for="name in Array.from(uploading)" :key="name" class="attach-chip uploading" :title="name">
-        <span class="attach-doc-icon">⏳</span>
+        <span class="attach-doc-icon">UP</span>
         <div class="attach-meta">
           <div class="attach-name">{{ name }}</div>
           <div class="attach-sub">上传中…</div>
@@ -413,10 +433,15 @@ const sendDisabled = computed(() => !props.busy && !value.value.trim() && drafts
 
           <div
             v-if="props.contextMax > 0"
+            ref="contextRingEl"
             class="context-ring"
             tabindex="0"
             role="status"
             :aria-label="contextLabel"
+            @mouseenter="onContextRingEnter"
+            @mouseleave="onContextRingLeave"
+            @focus="onContextRingEnter"
+            @blur="onContextRingLeave"
           >
             <svg viewBox="0 0 36 36" class="ring-svg">
               <circle class="ring-track" cx="18" cy="18" r="15.915" />
@@ -428,11 +453,17 @@ const sendDisabled = computed(() => !props.busy && !value.value.trim() && drafts
                 stroke-dashoffset="25"
               />
             </svg>
-            <div class="context-tooltip" role="tooltip">
-              <strong>上下文长度</strong>
-              <span>{{ fmt(props.contextUsed) }} / {{ fmt(props.contextMax) }}</span>
-              <em>已用 {{ percentLabel }}</em>
-            </div>
+            <Teleport to="body">
+              <div
+                class="context-tooltip-portal"
+                :class="{ visible: contextHover }"
+                :style="{ top: contextPos.top + 'px', right: contextPos.right + 'px' }"
+              >
+                <strong>上下文长度</strong>
+                <span>{{ fmt(props.contextUsed) }} / {{ fmt(props.contextMax) }}</span>
+                <em>已用 {{ percentLabel }}</em>
+              </div>
+            </Teleport>
           </div>
 
           <button

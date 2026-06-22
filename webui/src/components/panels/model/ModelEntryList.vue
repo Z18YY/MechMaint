@@ -48,7 +48,7 @@ const emit = defineEmits<{
             <code>{{ entry.provider }}</code> ·
             <code>{{ entry.mainModelId || entry.id || '(no main)' }}</code>
             /
-            <code :class="{ 'text-seal': !entry.secondaryModelId }">{{ entry.secondaryModelId || '需补次模型' }}</code>
+            <code :class="{ 'text-accent': !entry.secondaryModelId }">{{ entry.secondaryModelId || '需补次模型' }}</code>
           </div>
         </div>
         <span

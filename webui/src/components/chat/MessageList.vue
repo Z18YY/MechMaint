@@ -70,15 +70,14 @@ function schedulerTriggerPrefix(content: string) {
 
 <template>
   <section ref="scroller" class="messages-pane">
-    <div v-if="!props.messages.length" class="welcome-card animate-rise-in">
-      <div class="mb-4 flex items-center gap-3 text-sm text-seal">
-        <img class="brand-seal-sm" :src="brandAssets.logoIsm" alt="MechDiag-Agent" width="28" height="28" style="image-rendering:auto" />
-        <span>MechDiag-Agent 待命</span>
+    <div v-if="!props.messages.length" class="welcome-card animate-slide-up">
+      <div class="welcome-hero-logo">
+        <img :src="brandAssets.logoIsm" alt="MechDiag-Agent" />
       </div>
       <div class="welcome-layout">
         <div>
-          <h1>输入任务即可开工。</h1>
-          <p>这里是一条主线，不再区分会话。右侧工作台负责模型配置、Token 使用量、Skill、Tool 和配置文件。</p>
+          <h1>输入任务即可开工</h1>
+          <p>这里是一条主线，不再区分会话。右侧工作台负责模型配置、Token 使用量、Skill、Tool 和配置文件</p>
         </div>
       </div>
     </div>
