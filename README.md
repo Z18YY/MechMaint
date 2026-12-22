@@ -1,5 +1,5 @@
 
-<h1 align="center">MechDiag-Agent · 机械诊断智能体</h1>
+<h1 align="center">MechMaint · 机械诊断智能体</h1>
 
 <p align="center">
   <b>本地运行的个人 Agent</b><br/>
@@ -472,7 +472,7 @@ CLI 也支持 `/mode ask|auto|plan|status` 与 `/plan on|off|status`。Ask pendi
 
 ## MCP 外部工具
 
-MechDiag-Agent 内置 MCP Client，可连接外部 MCP 服务器扩展工具能力。
+MechMaint 内置 MCP Client，可连接外部 MCP 服务器扩展工具能力。
 
 ### 配置方式
 
@@ -537,7 +537,7 @@ MechDiag-Agent 内置 MCP Client，可连接外部 MCP 服务器扩展工具能�
 
 ##  RAG 知识库
 
-MechDiag-Agent 提供稳定的只读工具 `knowledge_search` 作为 Agent 可见的知识检索入口。当前知识源固定为 `knowledge/*.jsonl`，每行知识文本会带着 `doc_id`、`category`、`title`、`source_file` 等 metadata 入库。底层 v1 使用 LanceDB 本地向量库和轻量关键词索引，检索采用“关键词 + 语义向量”的混合排序；如果尚未配置正式 embedding API key，会降级为关键词检索并明确提示语义检索未启用。
+MechMaint 提供稳定的只读工具 `knowledge_search` 作为 Agent 可见的知识检索入口。当前知识源固定为 `knowledge/*.jsonl`，每行知识文本会带着 `doc_id`、`category`、`title`、`source_file` 等 metadata 入库。底层 v1 使用 LanceDB 本地向量库和轻量关键词索引，检索采用“关键词 + 语义向量”的混合排序；如果尚未配置正式 embedding API key，会降级为关键词检索并明确提示语义检索未启用。
 
 默认路径为：`memory/rag/lancedb` 保存 LanceDB 表 `knowledge_chunks`，`memory/rag/keyword_index.json` 保存关键词索引。可通过 `mechdiag-agent rag status` 查看状态，通过 `mechdiag-agent rag ingest --rebuild` 从当前 JSONL 重建知识库，通过 `mechdiag-agent rag search "转子不平衡 相位差"` 试跑检索。WebUI 左侧“知识库”页面会列出当前知识类别、条目数、索引状态和只读检索试跑结果。
 
@@ -554,13 +554,13 @@ RAG 层边界：
 
 ## 角色与子代理
 
-主智能体（MechDiag-Agent）可派遣专业子代理处理独立子任务——子代理拥有独立 `history` 与受限工具白名单，办完只把摘要返回主上下文。WebUI 会通过 `subagent_*` 事件实时显示子代理的进度（delta、tool_call、result、done / error）。轻量核对/检索/核验子代理默认走当前 entry 的 `secondaryModelId`，`signal_analyst` 与写入型 `maintenance_executor` 走 `mainModelId`；次模型失败时自动升主模型重试一次。
+主智能体（MechMaint）可派遣专业子代理处理独立子任务——子代理拥有独立 `history` 与受限工具白名单，办完只把摘要返回主上下文。WebUI 会通过 `subagent_*` 事件实时显示子代理的进度（delta、tool_call、result、done / error）。轻量核对/检索/核验子代理默认走当前 entry 的 `secondaryModelId`，`signal_analyst` 与写入型 `maintenance_executor` 走 `mainModelId`；次模型失败时自动升主模型重试一次。
 
 
 
 <p align="center">
   <b>用户</b>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <b>MechDiag-Agent</b>（主智能体）&nbsp;&nbsp;·&nbsp;&nbsp;
+  <b>MechMaint</b>（主智能体）&nbsp;&nbsp;·&nbsp;&nbsp;
   <b>子代理</b>
 </p>
 
@@ -655,5 +655,5 @@ WebUI 还支持 Skill 快捷调用：`/<skill-name> 任务` 会强制本轮使�
 
 
 <p align="center">
-  <sub>"MechDiag-Agent · 诊断主线，边分析边回复。"</sub>
+  <sub>"MechMaint · 诊断主线，边分析边回复。"</sub>
 </p>
