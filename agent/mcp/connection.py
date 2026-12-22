@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from abc import ABC, abstractmethod
+from concurrent.futures import TimeoutError as WorkerTimeoutError
+from pathlib import Path
 from typing import Any
 
 from loguru import logger
@@ -18,6 +21,9 @@ except ImportError:
     ClientSession = None  # type: ignore[misc,assignment]
     StdioServerParameters = None  # type: ignore[misc,assignment]
 
+CONNECT_TIMEOUT_SECONDS = 15
+REQUEST_TIMEOUT_SECONDS = 90
+
 
 class MCPConnection(ABC):
     """单个 MCP 服务器的连接抽象。"""
@@ -26,12 +32,15 @@ class MCPConnection(ABC):
         self.server_name = server_name
         self.config = config
         self._session: Any = None
-        self._client_ctx: Any = None
-        self._connected = False
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._owner: asyncio.Task[None] | None = None
+        self._stop = asyncio.Event()
+        self._request_lock = asyncio.Lock()
+        self._requests: set[asyncio.Task] = set()
 
     @property
     def connected(self) -> bool:
-        return self._connected
+        return self._session is not None and not self._stop.is_set()
 
     @abstractmethod
     async def _enter_client(self) -> Any:
@@ -42,46 +51,70 @@ class MCPConnection(ABC):
         if not MCP_AVAILABLE:
             logger.error(f"[MCP:{self.server_name}] mcp SDK not installed")
             return False
-        try:
-            self._client_ctx = await self._enter_client()
-            read_stream, write_stream = await self._client_ctx.__aenter__()
-            self._session = ClientSession(read_stream, write_stream)
-            await self._session.__aenter__()
-            await self._session.initialize()
-            self._connected = True
-            logger.info(f"[MCP:{self.server_name}] connected")
+        if self.connected:
             return True
-        except Exception as e:
-            logger.warning(f"[MCP:{self.server_name}] connection failed: {e}")
-            self._connected = False
+        self._loop = asyncio.get_running_loop()
+        self._stop = asyncio.Event()
+        self._request_lock = asyncio.Lock()
+        ready = self._loop.create_future()
+        self._owner = asyncio.create_task(self._serve(ready))
+        try:
+            return await asyncio.wait_for(asyncio.shield(ready), CONNECT_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning(f"[MCP:{self.server_name}] connection timed out")
+            await self.disconnect()
             return False
+        except asyncio.CancelledError:
+            await self.disconnect()
+            raise
+
+    async def _serve(self, ready: asyncio.Future[bool]) -> None:
+        """Enter and exit the SDK's AnyIO contexts in the same long-lived task."""
+        try:
+            async with await self._enter_client() as streams, ClientSession(*streams) as session:
+                await session.initialize()
+                self._session = session
+                ready.set_result(True)
+                logger.info(f"[MCP:{self.server_name}] connected")
+                try:
+                    await self._stop.wait()
+                finally:
+                    pending = tuple(self._requests)
+                    for request in pending:
+                        request.cancel()
+                    if pending:
+                        await asyncio.gather(*pending, return_exceptions=True)
+        except Exception as exc:
+            logger.warning(f"[MCP:{self.server_name}] connection failed: {exc}")
+        finally:
+            self._session = None
+            if not ready.done():
+                ready.set_result(False)
 
     async def disconnect(self) -> None:
-        if self._session is not None:
-            try:
-                await self._session.__aexit__(None, None, None)
-            except Exception as e:
-                logger.debug(f"[MCP:{self.server_name}] session cleanup error: {e}")
-            self._session = None
-        if self._client_ctx is not None:
-            try:
-                await self._client_ctx.__aexit__(None, None, None)
-            except Exception as e:
-                logger.debug(f"[MCP:{self.server_name}] client cleanup error: {e}")
-            self._client_ctx = None
-        self._connected = False
+        owner = self._owner
+        if owner is None:
+            return
+        if asyncio.get_running_loop() is not self._loop:
+            raise RuntimeError("MCP disconnect must run on the connection's event loop")
+        self._stop.set()
+        if self._session is None:
+            owner.cancel()
+        await asyncio.gather(owner, return_exceptions=True)
+        self._owner = None
+        self._loop = None
         logger.info(f"[MCP:{self.server_name}] disconnected")
 
     async def list_tools(self) -> list[dict[str, Any]]:
-        if self._session is None or not self._connected:
+        if not self.connected:
             return []
         try:
-            result = await self._session.list_tools()
+            result = await self._request("list_tools", timeout=CONNECT_TIMEOUT_SECONDS)
             return [
                 {
                     "name": t.name,
                     "description": t.description or "",
-                    "inputSchema": t.inputSchema,
+                    "inputSchema": getattr(t, "input_schema", getattr(t, "inputSchema", {})),
                 }
                 for t in result.tools
             ]
@@ -89,10 +122,64 @@ class MCPConnection(ABC):
             logger.warning(f"[MCP:{self.server_name}] list_tools failed: {e}")
             return []
 
-    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
-        if self._session is None or not self._connected:
+    async def _request(self, method: str, *args: Any, timeout: float, **kwargs: Any) -> Any:
+        if asyncio.get_running_loop() is not self._loop:
+            raise RuntimeError("MCP requests must run on the connection's event loop")
+
+        async def invoke() -> Any:
+            task = asyncio.current_task()
+            self._requests.add(task)
+            try:
+                async with self._request_lock:
+                    if not self.connected:
+                        raise RuntimeError(f"MCP server '{self.server_name}' not connected")
+                    return await getattr(self._session, method)(*args, **kwargs)
+            finally:
+                self._requests.discard(task)
+
+        try:
+            return await asyncio.wait_for(invoke(), timeout)
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError(f"MCP server '{self.server_name}' timed out after {timeout}s") from exc
+        except asyncio.CancelledError:
+            if self._stop.is_set():
+                raise RuntimeError(f"MCP server '{self.server_name}' is closing") from None
+            raise
+
+    def call_tool_sync(self, tool_name: str, arguments: dict[str, Any]) -> str:
+        """Bridge a ToolRegistry worker to the connection's event loop."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError("Use the async MCP tool call inside an event loop")
+        loop = self._loop
+        if not self.connected or loop is None or loop.is_closed():
             raise RuntimeError(f"MCP server '{self.server_name}' not connected")
-        result = await self._session.call_tool(tool_name, arguments=arguments)
+        call = self.call_tool(tool_name, arguments)
+        if loop.is_running():
+            future = asyncio.run_coroutine_threadsafe(call, loop)
+            try:
+                return future.result(timeout=REQUEST_TIMEOUT_SECONDS + 5)
+            except WorkerTimeoutError:
+                future.cancel()
+                raise
+        return loop.run_until_complete(call)
+
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
+        loop = self._loop
+        if not self.connected or loop is None or not loop.is_running():
+            raise RuntimeError(f"MCP server '{self.server_name}' not connected")
+        if asyncio.get_running_loop() is not loop:
+            future = asyncio.run_coroutine_threadsafe(self._call_tool(tool_name, arguments), loop)
+            return await asyncio.wrap_future(future)
+        return await self._call_tool(tool_name, arguments)
+
+    async def _call_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
+        result = await self._request(
+            "call_tool", tool_name, arguments=arguments, timeout=REQUEST_TIMEOUT_SECONDS,
+        )
         texts: list[str] = []
         for item in result.content:
             if getattr(item, "type", None) == "text":
@@ -100,7 +187,7 @@ class MCPConnection(ABC):
             else:
                 texts.append(str(item))
         output = "\n".join(texts) or "(empty result)"
-        if result.isError:
+        if getattr(result, "is_error", getattr(result, "isError", False)):
             return f"Error: {output}"
         return output
 
@@ -114,6 +201,10 @@ _SAFE_ENV_KEYS = frozenset(
 class StdioConnection(MCPConnection):
     """通过子进程 stdio 连接 MCP 服务器。"""
 
+    def __init__(self, server_name: str, config: ServerConfig, *, cwd: Path | None = None) -> None:
+        super().__init__(server_name, config)
+        self.cwd = cwd
+
     async def _enter_client(self) -> Any:
         base_env = {k: v for k, v in os.environ.items() if k in _SAFE_ENV_KEYS}
         if self.config.env:
@@ -122,6 +213,7 @@ class StdioConnection(MCPConnection):
             command=self.config.command or "",
             args=list(self.config.args),
             env=base_env or None,
+            cwd=self.cwd,
         )
         return stdio_client(params)
 

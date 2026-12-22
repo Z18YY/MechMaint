@@ -228,11 +228,15 @@ class GlobTool(_SearchTool):
             ):
                 rel_path = entry.relative_to(root).as_posix()
                 if _match_glob(rel_path, entry.name, pattern):
+                    try:
+                        resolved = self._resolve_readable(entry)
+                    except (OSError, ValueError):
+                        continue
                     display = self._display_path(entry, root)
-                    if entry.is_dir():
+                    if resolved.is_dir():
                         display += "/"
                     try:
-                        mtime = entry.stat().st_mtime
+                        mtime = resolved.stat().st_mtime
                     except OSError:
                         mtime = 0.0
                     matches.append((display, mtime))
@@ -398,7 +402,7 @@ class GrepTool(_SearchTool):
         **kwargs: Any,
     ) -> str:
         try:
-            target = self._resolve(path or ".")
+            target = self._resolve_readable(path or ".")
             if not target.exists():
                 return f"Error: Path not found: {path}"
             if not (target.is_dir() or target.is_file()):
@@ -438,7 +442,14 @@ class GrepTool(_SearchTool):
                 if not _matches_type(file_path.name, type):
                     continue
 
-                raw = file_path.read_bytes()
+                try:
+                    resolved = self._resolve_readable(file_path)
+                    if not resolved.is_file():
+                        continue
+                    with resolved.open("rb") as stream:
+                        raw = stream.read(self._MAX_FILE_BYTES + 1)
+                except (OSError, ValueError):
+                    continue
                 if len(raw) > self._MAX_FILE_BYTES:
                     skipped_large += 1
                     continue

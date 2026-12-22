@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from agent.control import ControlManager
 from agent.permissions import PermissionMode, PermissionPolicy
 from agent.scheduler import SchedulerService, SchedulerStore, SchedulerTool
@@ -38,16 +40,33 @@ def test_plan_mode_allows_read_tools_and_control_tools(tmp_path: Path) -> None:
     assert "scheduler" in scheduler_denied.reason
 
 
-def test_ask_before_edit_requires_approval_for_high_risk_command() -> None:
+@pytest.mark.parametrize(
+    "command",
+    ["git push origin main", "del example.txt", "Remove-Item example.txt", "dir"],
+)
+def test_ask_before_edit_requires_approval_for_shell_commands(command: str) -> None:
     policy = PermissionPolicy()
     decision = policy.assess(
         "run_command",
-        {"command": "git push origin main"},
+        {"command": command},
         PermissionMode.ASK_BEFORE_EDIT.value,
     )
 
     assert decision.requires_approval
-    assert "high-impact shell command" in decision.reason
+    assert "explicit approval" in decision.reason
+
+
+def test_shell_approval_shows_the_entire_command_or_denies_it(tmp_path: Path) -> None:
+    manager = ControlManager(tmp_path)
+    command = "echo " + "x" * 760 + " && echo END"
+    short = manager.assess_permission("run_command", {"command": command}, registry=None)
+    assert short.requires_approval
+    manager.permission_approval_result(short)
+    assert command in manager.payload()["pending"]["context"]
+
+    long = manager.assess_permission("run_command", {"command": command * 2}, registry=None)
+    assert not long.allowed
+    assert not long.requires_approval
 
 
 def test_ask_before_edit_allows_low_risk_tools(tmp_path: Path) -> None:
@@ -98,6 +117,15 @@ def test_ask_before_edit_requires_approval_for_sensitive_path() -> None:
     assert dist_decision.requires_approval
 
 
+@pytest.mark.parametrize(
+    "path",
+    [".ENV", ".ENV.local", "C:MODEL_CONFIG.JSON", r"C:\workspace\WEBUI\DIST\app.js", "MCP_CONFIG.JSON::$DATA"],
+)
+def test_sensitive_path_recognizes_windows_aliases(path: str) -> None:
+    decision = PermissionPolicy().assess("write_file", {"path": path}, PermissionMode.ASK_BEFORE_EDIT.value)
+    assert decision.requires_approval
+
+
 def test_auto_mode_does_not_require_policy_approval() -> None:
     policy = PermissionPolicy()
     decision = policy.assess(
@@ -140,7 +168,18 @@ def test_permission_approval_grants_matching_tool_once(tmp_path: Path) -> None:
     assert repeated.requires_approval
 
 
-def test_permission_denial_blocks_matching_tool_once(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"choice": "拒绝", "freeform": ""},
+        {"freeform": "不允许"},
+        {"freeform": "do not approve"},
+        {"freeform": "not allowed"},
+        {"choice": "approve only after review"},
+        {"choice": "允许", "freeform": "不允许"},
+    ],
+)
+def test_permission_denial_blocks_matching_tool_once(tmp_path: Path, answer: dict[str, str]) -> None:
     manager = ControlManager(tmp_path)
     first = manager.assess_permission(
         "run_command",
@@ -149,7 +188,7 @@ def test_permission_denial_blocks_matching_tool_once(tmp_path: Path) -> None:
     )
     manager.permission_approval_result(first, parent_call_id="call_push")
     pending = manager.payload()["pending"]
-    manager.answer(pending["id"], {"permission": {"choice": "拒绝", "freeform": ""}})
+    manager.answer(pending["id"], {"permission": answer})
 
     denied = manager.assess_permission(
         "run_command",

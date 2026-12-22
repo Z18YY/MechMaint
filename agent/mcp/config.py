@@ -54,12 +54,13 @@ def _expand_env(value: Any) -> Any:
     return value
 
 
-def load_mcp_config(root: Path) -> MCPConfig:
+def load_mcp_config(root: Path, *, expand_env: bool = True) -> MCPConfig:
     path = root / _MCP_CONFIG_FILE
     raw = copy.deepcopy(DEFAULT_MCP_CONFIG)
     if path.exists():
         loaded = json.loads(path.read_text(encoding="utf-8") or "{}")
-        loaded = _expand_env(loaded)
+        if expand_env:
+            loaded = _expand_env(loaded)
         _deep_merge(raw, loaded)
     return _parse_config(raw)
 

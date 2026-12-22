@@ -13,17 +13,23 @@ _BUILTIN_SPECS: dict[str, dict] = {
             "单位、工况段、附件可读性与缺失参数。"
         ),
         "tool_names": (
-            "run_command", "read_file", "glob", "grep",
+            "read_file", "glob", "grep",
         ),
         "max_turns": 8,
     },
     "signal_analyst": {
         "description": (
-            "信号分析员。负责信号特征分析, 适合基于已有工具和后续 MCP "
-            "诊断工具包整理频谱、包络、阶次、趋势等证据。"
+            "信号分析员。负责信号特征分析, 适合使用已启用的只读 PHM "
+            "工具核查时域、频谱和包络证据。"
         ),
         "tool_names": (
             "load_skill", "read_file", "glob", "grep",
+            "mcp_PHM_signal_processing_signal_file_inspect",
+            "mcp_PHM_signal_processing_bearing_fault_frequency_lookup",
+            "mcp_PHM_signal_processing_time_frequency_features",
+            "mcp_PHM_signal_processing_spectrum_analysis",
+            "mcp_PHM_signal_processing_envelope_spectrum_analysis",
+            "mcp_PHM_signal_processing_fast_kurtogram",
         ),
         "max_turns": 12,
     },
@@ -47,11 +53,10 @@ _BUILTIN_SPECS: dict[str, dict] = {
     },
     "maintenance_executor": {
         "description": (
-            "维护执行员。可读写可执行命令, 适合修改文件、搭建工程、跑命令验收。"
+            "维护执行员。负责只读排查，向主 Agent 提供改动和验收建议。"
         ),
         "tool_names": (
-            "run_command", "web_fetch", "load_skill",
-            "read_file", "write_file", "edit_file", "glob", "grep",
+            "load_skill", "read_file", "glob", "grep",
         ),
         "max_turns": 20,
     },

@@ -74,9 +74,25 @@ class ToolRegistry:
                 result = tool.execute(**cast, emit=emit, loop=loop, parent_call_id=parent_call_id)
             else:
                 result = tool.execute(**cast)
-            if isinstance(result, str) and result.startswith("Error"):
-                return f"{result}\n{self._HINT}"
-            return result
-        except Exception as e:
-            logger.warning(f"Tool execution error: {name}: {e}")
-            return f"Error executing {name}: {e}\n{self._HINT}"
+            return self._with_error_hint(result)
+        except Exception as exc:
+            return self._execution_error(name, exc)
+
+    async def execute_async(self, name: str, params: Any) -> str:
+        tool, cast, err = self.prepare_call(name, params)
+        if err:
+            return f"{err}\n{self._HINT}"
+        try:
+            result = await tool.execute_async(**cast)
+            return self._with_error_hint(result)
+        except Exception as exc:
+            return self._execution_error(name, exc)
+
+    def _with_error_hint(self, result: str) -> str:
+        if isinstance(result, str) and result.startswith("Error"):
+            return f"{result}\n{self._HINT}"
+        return result
+
+    def _execution_error(self, name: str, exc: Exception) -> str:
+        logger.warning(f"Tool execution error: {name}: {exc}")
+        return f"Error executing {name}: {exc}\n{self._HINT}"

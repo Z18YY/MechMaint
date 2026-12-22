@@ -25,10 +25,17 @@ class WebContainer:
         return cls(WebUIState(root, webui_host=webui_host, webui_port=webui_port))
 
     async def startup(self, app: web.Application) -> None:
-        await self.state.external_bridge.start()
-        await self.state.loop.scheduler_service.start()
+        await self.state.loop.init_mcp_async()
+        try:
+            await self.state.external_bridge.start()
+            await self.state.loop.scheduler_service.start()
+        except BaseException:
+            await self.cleanup(app)
+            raise
 
     async def cleanup(self, app: web.Application) -> None:
         self.state.loop.scheduler_service.stop()
-        await self.state.external_bridge.stop()
-        await self.state.loop.close_mcp_async()
+        try:
+            await self.state.external_bridge.stop()
+        finally:
+            await self.state.loop.close_mcp_async()

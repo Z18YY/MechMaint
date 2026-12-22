@@ -12,7 +12,8 @@ from ...model_config import (
     mark_entry_vision,
     save_model_config,
 )
-from ...providers.registry import provider_options
+from ...providers.registry import find_by_name, provider_options
+from ..credentials import mask_values, restore_values
 
 # 2x2 JPEG probe used for vision connectivity tests.
 _PROBE_JPEG_BASE64 = (
@@ -165,32 +166,65 @@ class ModelService:
             return "***" + key[-4:] if len(key) > 4 else "***"
 
         for prov in out.get("providers", {}).values():
-            if isinstance(prov, dict) and isinstance(prov.get("apiKey"), str) and prov["apiKey"]:
-                prov["apiKey"] = _mask(prov["apiKey"])
+            if isinstance(prov, dict):
+                if isinstance(prov.get("apiKey"), str) and prov["apiKey"]:
+                    prov["apiKey"] = _mask(prov["apiKey"])
+                if isinstance(prov.get("extraHeaders"), dict):
+                    prov["extraHeaders"] = mask_values(prov["extraHeaders"])
         for entry in out.get("models", []) or []:
-            if isinstance(entry, dict) and isinstance(entry.get("apiKey"), str) and entry["apiKey"]:
-                entry["apiKey"] = _mask(entry["apiKey"])
+            if isinstance(entry, dict):
+                if isinstance(entry.get("apiKey"), str) and entry["apiKey"]:
+                    entry["apiKey"] = _mask(entry["apiKey"])
+                if isinstance(entry.get("extraHeaders"), dict):
+                    entry["extraHeaders"] = mask_values(entry["extraHeaders"])
         return out
 
     @staticmethod
     def _restore_masked_keys(config: dict[str, Any], existing: dict[str, Any]) -> None:
         incoming_providers = config.get("providers") or {}
         existing_providers = existing.get("providers") or {}
+
+        def endpoint(provider: str, base: str | None) -> tuple[str, str]:
+            spec = find_by_name(provider)
+            return provider, str(base or (spec.default_api_base if spec else None) or "").rstrip("/")
+
+        def restore(block: dict, previous: dict, *, same_destination: bool) -> None:
+            api_key = block.get("apiKey")
+            if isinstance(api_key, str) and api_key.startswith("***"):
+                if not same_destination or not previous.get("apiKey"):
+                    raise ValueError("Enter a new API key when changing its destination")
+                block["apiKey"] = previous["apiKey"]
+            headers = block.get("extraHeaders")
+            if isinstance(headers, dict):
+                restore_values(headers, previous.get("extraHeaders") or {}, same_destination=same_destination)
+
         for name, prov in incoming_providers.items():
-            if isinstance(prov, dict) and isinstance(prov.get("apiKey"), str) and prov["apiKey"].startswith("***"):
-                prov["apiKey"] = existing_providers.get(name, {}).get("apiKey", "")
+            if isinstance(prov, dict):
+                previous = existing_providers.get(name) or {}
+                restore(
+                    prov, previous,
+                    same_destination=endpoint(name, prov.get("apiBase")) == endpoint(name, previous.get("apiBase")),
+                )
 
         incoming_models = config.get("models") or []
         existing_models = {
             m.get("name"): m for m in (existing.get("models") or [])
             if isinstance(m, dict) and m.get("name")
         }
+        def model_endpoint(entry: dict, providers: dict) -> tuple[str, str]:
+            name = str(entry.get("provider") or "")
+            fallback = providers.get(name) or {}
+            return endpoint(name, entry.get("apiBase") or fallback.get("apiBase"))
+
         for entry in incoming_models:
-            if not isinstance(entry, dict):
-                continue
-            api_key = entry.get("apiKey")
-            if isinstance(api_key, str) and api_key.startswith("***"):
-                entry["apiKey"] = existing_models.get(entry.get("name"), {}).get("apiKey", "")
+            if isinstance(entry, dict):
+                previous = existing_models.get(entry.get("name")) or {}
+                restore(
+                    entry, previous,
+                    same_destination=(
+                        model_endpoint(entry, incoming_providers) == model_endpoint(previous, existing_providers)
+                    ),
+                )
 
 
 def _vision_probe_messages() -> list[dict[str, Any]]:

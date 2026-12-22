@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from agent.context import ContextBuilder
@@ -104,12 +105,18 @@ def test_diagnostic_subagent_tool_whitelists_are_domain_scoped(tmp_path: Path) -
     docs = _copy_templates(tmp_path)
     registry = SubagentRegistry(docs / "subagents", skills_loader=SkillsLoader(tmp_path / "skills"))
 
-    assert registry.get("field_inspector").tool_names == ("run_command", "read_file", "glob", "grep")
+    assert registry.get("field_inspector").tool_names == ("read_file", "glob", "grep")
     assert registry.get("signal_analyst").tool_names == (
         "load_skill",
         "read_file",
         "glob",
         "grep",
+        "mcp_PHM_signal_processing_signal_file_inspect",
+        "mcp_PHM_signal_processing_bearing_fault_frequency_lookup",
+        "mcp_PHM_signal_processing_time_frequency_features",
+        "mcp_PHM_signal_processing_spectrum_analysis",
+        "mcp_PHM_signal_processing_envelope_spectrum_analysis",
+        "mcp_PHM_signal_processing_fast_kurtogram",
     )
     assert registry.get("knowledge_retriever").tool_names == (
         "knowledge_search",
@@ -161,3 +168,36 @@ def test_dispatch_subagent_accepts_optional_task_contract_fields(tmp_path: Path)
     assert "范围限制: 只读, 不改文件" in task
     assert "最终回复必须包含" in task
     assert captured["history"][0]["content"] == task
+
+
+def test_dispatch_only_registers_scoped_read_only_tools(tmp_path: Path) -> None:
+    phm = "mcp_PHM_signal_processing_spectrum_analysis"
+    phm_writable = "mcp_PHM_signal_processing_fast_kurtogram"
+    registered = ToolRegistry()
+    for name, read_only in (
+        ("read_file", True),
+        ("write_file", False),
+        ("run_command", False),
+        (phm, True),
+        (phm_writable, False),
+        ("mcp_external_read", True),
+    ):
+        registered.register(SimpleNamespace(name=name, read_only=read_only))
+
+    captured: dict[str, Any] = {}
+
+    def runner_factory(**kwargs: Any) -> FakeRunner:
+        captured["tools"] = kwargs["sub_registry"].names()
+        return FakeRunner(captured)
+
+    dispatch = DispatchSubagentTool(
+        client=None,
+        model="",
+        parent_registry=registered,
+        subagent_registry=SubagentRegistry(tmp_path),
+        runner_factory=runner_factory,
+    )
+    dispatch.execute(agent_type="maintenance_executor", task="Review a repair")
+    assert captured["tools"] == ["read_file"]
+    dispatch.execute(agent_type="signal_analyst", task="Inspect a signal")
+    assert captured["tools"] == [phm, "read_file"]

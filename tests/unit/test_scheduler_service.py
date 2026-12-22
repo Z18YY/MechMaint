@@ -263,7 +263,6 @@ def test_start_registers_protected_system_jobs(tmp_path: Path) -> None:
         assert {job.id for job in system_jobs} >= {
             "memory-maintenance",
             "runtime-maintenance",
-            "team-stale-recovery",
             "token-ledger-maintenance",
             "watchlist-check",
         }

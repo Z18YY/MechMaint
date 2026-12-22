@@ -9,12 +9,13 @@ const answers = reactive<Record<string, { choice: string; freeform: string }>>({
 
 const questions = computed(() => props.interaction.questions || [])
 const waiting = computed(() => props.interaction.status === 'waiting')
+const permissionAsk = computed(() => Boolean(props.interaction.meta?.permission))
 const canSubmit = computed(() =>
   waiting.value &&
   questions.value.length > 0 &&
   questions.value.every((q) => {
     const answer = answers[q.id]
-    return Boolean(answer?.choice || answer?.freeform?.trim())
+    return Boolean(answer?.choice || (!permissionAsk.value && answer?.freeform?.trim()))
   }),
 )
 
@@ -66,6 +67,7 @@ function cancel() {
           </button>
         </div>
         <textarea
+          v-if="!permissionAsk"
           v-model="ensure(question.id).freeform"
           :disabled="!waiting"
           rows="2"

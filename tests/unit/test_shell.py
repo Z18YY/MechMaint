@@ -1,6 +1,6 @@
 """Tests for RunCommand safety fences."""
 
-from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -64,28 +64,41 @@ class TestShellExecution:
         result = tool.execute(command='echo "hello world"')
         assert "hello world" in result
 
-    def test_timeout(self) -> None:
+    def test_timeout(self, monkeypatch) -> None:
         """Commands exceeding 120s should be killed."""
+        def timeout(command, **kwargs):
+            assert kwargs["timeout"] == 120
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+        monkeypatch.setattr(subprocess, "run", timeout)
         tool = RunCommand()
-        result = tool.execute(command="sleep 200")
+        result = tool.execute(command="echo timeout-test")
         assert result.startswith("Error: command timed out")
 
-    def test_cwd(self) -> None:
+    def test_cwd(self, tmp_path, monkeypatch) -> None:
         """Commands should run in the specified workspace."""
-        ws = Path(__file__).parent
-        tool = RunCommand(workspace=ws)
-        result = tool.execute(command="pwd")
-        assert str(ws) in result
+        def show_cwd(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, kwargs["cwd"], "")
 
-    def test_stderr_returned(self) -> None:
+        monkeypatch.setattr(subprocess, "run", show_cwd)
+        result = RunCommand(workspace=tmp_path).execute(command="echo cwd-test")
+        assert result == str(tmp_path)
+
+    def test_stderr_returned(self, monkeypatch) -> None:
         """stderr should be returned when stdout is empty."""
+        monkeypatch.setattr(
+            subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(command, 1, "", "missing"),
+        )
         tool = RunCommand()
-        result = tool.execute(command="ls /nonexistent_path_12345")
+        result = tool.execute(command="echo stderr-test")
         assert result.startswith("Error: command exited with code")
-        assert "No such file" in result or "not found" in result.lower()
+        assert "missing" in result
 
-    def test_long_output_is_capped(self) -> None:
+    def test_long_output_is_capped(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "x\n" * 30000, ""),
+        )
         tool = RunCommand()
-        result = tool.execute(command="yes x | head -n 30000")
+        result = tool.execute(command="echo long-output-test")
         assert "truncated" in result
         assert len(result) < 21_000

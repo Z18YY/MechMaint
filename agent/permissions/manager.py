@@ -7,6 +7,8 @@ from ..control.tools import make_pause_result
 from .models import PermissionDecision
 from .policy import PermissionPolicy
 
+_APPROVAL_CHOICES = frozenset({"允许", "approve", "allow", "yes"})
+
 
 class PermissionManager:
     def __init__(self, control_manager):
@@ -70,13 +72,12 @@ class PermissionManager:
         if not fingerprint:
             return
         answer = interaction.answers.get("permission")
-        choice = ""
         if isinstance(answer, dict):
-            choice = str(answer.get("choice") or answer.get("freeform") or "")
+            responses = (answer.get("choice"), answer.get("freeform"))
         else:
-            choice = str(answer or "")
-        normalized = choice.strip().lower()
-        if "允许" in normalized or "approve" in normalized or "allow" in normalized or "yes" == normalized:
+            responses = (answer,)
+        selected = {value.strip().casefold() for value in responses if isinstance(value, str) and value.strip()}
+        if selected and selected <= _APPROVAL_CHOICES:
             self._approved_once.add(fingerprint)
             self._denied_once.discard(fingerprint)
             return
@@ -85,13 +86,16 @@ class PermissionManager:
 
     @staticmethod
     def _context(decision: PermissionDecision) -> str:
+        arguments = decision.arguments or {}
+        if decision.tool_name == "run_command":
+            arguments = {"command": arguments.get("command")}
         return "\n".join([
             "Permission Guard",
             f"risk: {decision.risk}",
             f"reason: {decision.reason}",
             f"tool: {decision.tool_name}",
             "arguments:",
-            json.dumps(decision.arguments or {}, ensure_ascii=False, indent=2)[:1600],
+            json.dumps(arguments, ensure_ascii=False, indent=2)[:1600],
         ])
 
 

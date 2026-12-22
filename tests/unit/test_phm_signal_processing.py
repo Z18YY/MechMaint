@@ -8,12 +8,16 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import pytest
 
+from agent.mcp import connection as mcp_connection
+from agent.mcp.adapter import MCPToolAdapter
 from agent.mcp.client import MCPClient
 from agent.mcp.config import ServerConfig
 from agent.mcp.connection import StdioConnection
 from agent.mcp_servers.PHM_signal_processing import core
 from agent.mcp_servers.PHM_signal_processing.server import mcp
+from agent.tools.registry import ToolRegistry
 
 
 def _write_csv(path: Path, signal: np.ndarray) -> None:
@@ -349,3 +353,84 @@ def test_mcp_client_wraps_signal_tools_with_expected_prefix(tmp_path: Path) -> N
         "mcp_PHM_signal_processing_envelope_spectrum_analysis": True,
         "mcp_PHM_signal_processing_fast_kurtogram": True,
     }
+
+
+def test_stdio_phm_executes_from_registry_worker_without_writing_plots(tmp_path: Path) -> None:
+    fs = 1024
+    np.save(tmp_path / "signal.npy", np.sin(2 * np.pi * 64 * np.arange(fs) / fs))
+    root = Path(__file__).resolve().parents[2]
+
+    async def exercise() -> None:
+        connection = StdioConnection(
+            "PHM_signal_processing",
+            ServerConfig(
+                name="PHM_signal_processing", transport="stdio", enabled=True,
+                command=sys.executable,
+                args=("-B", "-m", "agent.mcp_servers.PHM_signal_processing.server"),
+                env={"PYTHONPATH": str(root)},
+            ),
+            cwd=tmp_path,
+        )
+        assert await connection.connect()
+        try:
+            definition = next(tool for tool in await connection.list_tools() if tool["name"] == "spectrum_analysis")
+            tool = MCPToolAdapter(
+                "PHM_signal_processing", definition["name"], definition["description"],
+                definition["inputSchema"], connection, read_only=True,
+            )
+            assert "plot" not in tool.parameters["properties"]
+            registry = ToolRegistry()
+            registry.register(tool)
+            result = await asyncio.wait_for(asyncio.to_thread(
+                registry.execute, tool.name, {"path": "signal.npy", "sample_rate_hz": fs, "plot": True},
+            ), 10)
+            payload = json.loads(result)
+            assert payload["peaks"][0]["frequency_hz"] == 64.0
+            assert payload["artifacts"] == []
+            async_result = await registry.execute_async(tool.name, {"path": "signal.npy", "sample_rate_hz": fs})
+            assert json.loads(async_result) == payload
+            assert not (tmp_path / "memory").exists()
+        finally:
+            await asyncio.create_task(connection.disconnect())
+        assert not connection.connected
+
+    asyncio.run(exercise())
+
+
+def test_stdio_mcp_times_out_and_disconnects_with_pending_request(tmp_path: Path, monkeypatch) -> None:
+    script = tmp_path / "slow_server.py"
+    script.write_text(
+        "import asyncio\n"
+        "from mcp.server.fastmcp import FastMCP\n"
+        "mcp = FastMCP('slow')\n"
+        "@mcp.tool()\n"
+        "async def delayed() -> str:\n"
+        "    await asyncio.sleep(60)\n"
+        "    return 'done'\n"
+        "mcp.run()\n",
+        encoding="utf-8",
+    )
+
+    async def exercise() -> None:
+        connection = StdioConnection(
+            "slow", ServerConfig(
+                name="slow", transport="stdio", enabled=True,
+                command=sys.executable, args=("-B", str(script)),
+            ),
+        )
+        assert await connection.connect()
+        try:
+            monkeypatch.setattr(mcp_connection, "REQUEST_TIMEOUT_SECONDS", 0.2)
+            with pytest.raises(TimeoutError, match="timed out"):
+                await connection.call_tool("delayed", {})
+
+            monkeypatch.setattr(mcp_connection, "REQUEST_TIMEOUT_SECONDS", 5)
+            pending = asyncio.create_task(connection.call_tool("delayed", {}))
+            await asyncio.sleep(0.05)
+            await connection.disconnect()
+            with pytest.raises(RuntimeError, match="is closing"):
+                await pending
+        finally:
+            await connection.disconnect()
+
+    asyncio.run(exercise())

@@ -6,6 +6,7 @@ import pytest
 
 from agent.tools import filesystem
 from agent.tools.filesystem import ReadFileTool, WriteFileTool
+from agent.tools.search import GlobTool, GrepTool
 
 
 class TestResolvePath:
@@ -115,3 +116,34 @@ class TestWriteFileTool:
         tool = WriteFileTool(workspace=tmp_path)
         result = tool.execute(path="/etc/passwd", content="evil")
         assert result.startswith("Error")
+
+
+def test_read_and_search_do_not_expose_credential_files(tmp_path: Path) -> None:
+    (tmp_path / "MODEL_CONFIG.JSON").write_text("fake-secret", encoding="utf-8")
+    assert "Credential files" in ReadFileTool(tmp_path).execute("MODEL_CONFIG.JSON")
+    assert GrepTool(tmp_path).execute("fake-secret", output_mode="content").startswith("No matches")
+    assert "MODEL_CONFIG.JSON" not in GlobTool(tmp_path).execute("*")
+
+
+def test_attachment_sidecar_and_grep_cannot_follow_links_outside_workspace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside-marker", encoding="utf-8")
+    (workspace / "sample.pdf").write_bytes(b"%PDF fake")
+    sidecar = workspace / "sample.pdf.txt"
+    sidecar.write_text("outside-marker", encoding="utf-8")
+    original_resolve = Path.resolve
+
+    def resolve(path: Path, *, strict: bool = False) -> Path:
+        # Simulate a symlink without requiring Windows Developer Mode.
+        return original_resolve(outside if path == sidecar else path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+    assert "Path outside workspace" in ReadFileTool(workspace).execute("sample.pdf")
+    assert GrepTool(workspace).execute("outside-marker", output_mode="content").startswith("No matches")
+    assert "sample.pdf.txt" not in GlobTool(workspace).execute("*")
