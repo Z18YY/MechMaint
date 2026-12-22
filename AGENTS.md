@@ -165,7 +165,7 @@ mechdiag-agent doctor --dev
 
 - `agent/control/` 统一管理当前 `mode` 与 pending interaction，状态写入 `memory/control/state.json`
 - `agent/permissions/` 统一评估工具风险，当前三种模式为：
-  - `ask_before_edit`：默认模式；读操作直接执行，普通编辑可执行，危险/不确定/破坏性/高影响操作先进入 AskCard 审批。
+  - `ask_before_edit`：默认模式；读操作直接执行；写文件仅 `notes/`、`outputs/`、`reports/` 和根目录的 `.md` / `.csv` 产出（项目说明文档除外）免审批，按解析后的真实路径判断；其余写入及危险/不确定/破坏性/高影响操作先进入 AskCard 审批。
   - `auto`：最高自动权限；工具层不主动审批，但仍受路径安全、schema 校验和工具自身异常保护约束。
   - `plan`：临时计划模式；只读探索 + `ask_user` + `propose_plan`，批准或取消后恢复进入 Plan 前的模式。
 - `ask_user` / `propose_plan` 会生成有效 tool result，占位为 waiting，并抛出内部 `TurnPaused`

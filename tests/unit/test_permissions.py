@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -123,6 +124,69 @@ def test_ask_before_edit_requires_approval_for_sensitive_path() -> None:
 )
 def test_sensitive_path_recognizes_windows_aliases(path: str) -> None:
     decision = PermissionPolicy().assess("write_file", {"path": path}, PermissionMode.ASK_BEFORE_EDIT.value)
+    assert decision.requires_approval
+
+
+def _link_directory(link: Path, target: Path) -> None:
+    """Create a directory link without needing symlink privileges on Windows."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.parametrize("tool_name", ["write_file", "edit_file"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "agent/permissions/policy.py",
+        "templates/SOUL.md",
+        "skills/x/SKILL.md",
+        ".venv/Lib/site-packages/sitecustomize.py",
+        ".claude/settings.json",
+        "webui/src/App.vue",
+        "agent.py",
+        "requirements.txt",
+        "AGENTS.md",
+        "readme.MD",
+        "../outside.md",
+        "",
+    ],
+)
+def test_ask_before_edit_requires_approval_outside_output_locations(
+    tmp_path: Path, tool_name: str, path: str,
+) -> None:
+    decision = ControlManager(tmp_path).assess_permission(tool_name, {"path": path}, registry=None)
+    assert decision.requires_approval
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["diagnosis_report_6306_2026-07.md", "features.csv", "notes/todo.md", "reports/2026/peaks.json", "outputs/a.txt"],
+)
+def test_ask_before_edit_allows_output_locations(tmp_path: Path, path: str) -> None:
+    manager = ControlManager(tmp_path)
+    assert manager.assess_permission("write_file", {"path": path}, registry=None).allowed
+    assert manager.assess_permission("write_file", {"path": str(tmp_path / path)}, registry=None).allowed
+
+
+def test_absolute_path_to_agent_code_requires_approval(tmp_path: Path) -> None:
+    decision = ControlManager(tmp_path).assess_permission(
+        "write_file", {"path": str(tmp_path / "agent" / "loop.py")}, registry=None,
+    )
+    assert decision.requires_approval
+
+
+def test_link_inside_output_directory_cannot_bypass_approval(tmp_path: Path) -> None:
+    (tmp_path / "agent").mkdir()
+    (tmp_path / "notes").mkdir()
+    _link_directory(tmp_path / "notes" / "shortcut", tmp_path / "agent")
+
+    decision = ControlManager(tmp_path).assess_permission(
+        "write_file", {"path": "notes/shortcut/loop.py"}, registry=None,
+    )
     assert decision.requires_approval
 
 

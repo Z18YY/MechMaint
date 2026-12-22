@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 import json
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from .models import PermissionDecision, PermissionMode, RiskLevel
+
+# Only these workspace locations accept writes without approval. Everything else
+# (agent code, prompts, skills, dependencies, configuration) can change how the
+# agent behaves on its next start.
+_OUTPUT_DIRS = {"notes", "outputs", "reports"}
+_ROOT_OUTPUT_SUFFIXES = (".csv", ".md")
+_ROOT_PROJECT_DOCS = {"agents.md", "claude.md", "readme.md"}
 
 _SENSITIVE_PATH_PARTS = {
     ".git",
@@ -24,6 +31,10 @@ _MAX_COMMAND_PREVIEW = 800
 
 class PermissionPolicy:
     """Claude-style execution-mode policy for high-impact tools."""
+
+    def __init__(self, workspace: Path | None = None):
+        # Like the file tools, resolve relative paths from the current directory by default.
+        self._workspace = Path(workspace or Path.cwd()).resolve()
 
     def assess(
         self,
@@ -109,6 +120,12 @@ class PermissionPolicy:
                     arguments=arguments,
                     reason=f"sensitive or runtime path: {path}",
                 )
+            if not self._is_output_path(path):
+                return PermissionDecision.approval(
+                    tool_name=tool_name,
+                    arguments=arguments,
+                    reason=f"path is outside the approval-free output locations: {path}",
+                )
             if tool_name == "edit_file" and bool(arguments.get("replace_all")):
                 return PermissionDecision.approval(
                     tool_name=tool_name,
@@ -117,6 +134,20 @@ class PermissionPolicy:
                     risk=RiskLevel.MEDIUM.value,
                 )
         return PermissionDecision.allow(tool_name=tool_name, arguments=arguments)
+
+    def _is_output_path(self, path: str) -> bool:
+        """Judge the real target, so links cannot disguise a protected file."""
+        try:
+            target = (self._workspace / Path(path).expanduser()).resolve()
+            relative = str(target.relative_to(self._workspace))
+        except (OSError, RuntimeError, ValueError):
+            return False
+        parts = _path_parts(relative)
+        if not parts or _is_sensitive_path(relative):
+            return False
+        if len(parts) > 1:
+            return parts[0] in _OUTPUT_DIRS
+        return parts[0].endswith(_ROOT_OUTPUT_SUFFIXES) and parts[0] not in _ROOT_PROJECT_DOCS
 
 
 def _path_parts(path: str) -> tuple[str, ...]:

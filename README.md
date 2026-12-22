@@ -416,7 +416,7 @@ Chat 页面只展示未压缩 turn 的完整行为细节；压缩前的工具调
 
 | 模式 | 入口 | 行为 |
 |---|---|---|
-| `ask_before_edit` | 默认、`/mode ask` | 读操作直接执行，普通编辑可执行；危险、不确定、破坏性或高影响操作先进入 AskCard 审批 |
+| `ask_before_edit` | 默认、`/mode ask` | 读操作直接执行；写文件仅 `notes/`、`outputs/`、`reports/` 和根目录的 `.md` / `.csv` 产出（项目说明文档除外）免审批，其余写入及危险、不确定、破坏性或高影响操作先进入 AskCard 审批 |
 | `auto` | `/mode auto` 或 Composer 模式选择器 | 工具层不主动审批；仍保留路径安全、schema 校验和工具自身异常保护 |
 | `plan` | `/mode plan`、`/plan on` 或 Composer 模式选择器 | 只读探索 + `ask_user` + `propose_plan`；写文件、命令执行、子代理派遣不可用 |
 
