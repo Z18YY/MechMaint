@@ -125,6 +125,42 @@ def test_fast_kurtogram_returns_band_and_kurtogram_artifact(tmp_path: Path) -> N
     assert (tmp_path / payload["artifacts"][0]["path"]).exists()
 
 
+def test_missing_samples_do_not_shift_spectrum_frequency(tmp_path: Path) -> None:
+    signal = np.sin(2.0 * np.pi * 100.0 * np.arange(1000) / 1000.0)
+    signal[2::4] = np.nan
+    np.save(tmp_path / "gaps.npy", signal)
+
+    payload = json.loads(
+        core.spectrum_analysis(path="gaps.npy", sample_rate_hz=1000.0, plot=False, workspace_root=str(tmp_path))
+    )
+
+    assert abs(payload["peaks"][0]["frequency_hz"] - 100.0) <= payload["frequency_resolution_hz"]
+    assert any("25.0%" in warning for warning in payload["warnings"])
+
+
+def test_segment_selection_is_not_shifted_by_earlier_missing_samples(tmp_path: Path) -> None:
+    ramp = np.arange(20, dtype=float)
+    ramp[3:5] = np.nan
+    np.save(tmp_path / "ramp.npy", ramp)
+
+    signal = core.load_signal(
+        path="ramp.npy", sample_rate_hz=10.0, start_s=1.0, duration_s=0.5, workspace_root=str(tmp_path),
+    )
+
+    assert signal.values.tolist() == [10.0, 11.0, 12.0, 13.0, 14.0]
+    assert signal.warnings == []
+
+
+def test_missing_samples_at_the_edges_are_trimmed_not_invented(tmp_path: Path) -> None:
+    np.save(tmp_path / "padded.npy", np.array([np.nan] * 2 + [1.0, 2.0, np.nan, 4.0, 5.0] + [np.nan] * 13))
+
+    signal = core.load_signal(path="padded.npy", sample_rate_hz=10.0, workspace_root=str(tmp_path))
+
+    assert signal.values.tolist() == [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert signal.start_s == 0.2
+    assert signal.duration_s == 0.5
+
+
 def test_wav_input_uses_file_sample_rate(tmp_path: Path) -> None:
     sample_rate = 8000
     t = np.arange(0, 0.1, 1.0 / sample_rate)
