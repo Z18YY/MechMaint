@@ -31,6 +31,11 @@ class RuntimeEventStore:
         return self._latest_seq
 
     def append(self, event: dict[str, Any], *, turn_id: str | None = None) -> dict[str, Any]:
+        """Append one event.
+
+        This runs for every streamed token, so it must stay O(1): index.json is
+        only refreshed by compact(), and stats() derives everything else from the log.
+        """
         with self._lock:
             self._latest_seq += 1
             payload = _json_safe(dict(event))
@@ -40,7 +45,6 @@ class RuntimeEventStore:
                 payload["turn_id"] = turn_id
             with self.events_file.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            self._write_index(self._stats_from_index(self._load_index()))
             return payload
 
     def replay_after(self, seq: int, *, limit: int | None = None) -> list[dict[str, Any]]:
@@ -88,14 +92,17 @@ class RuntimeEventStore:
                     keep.append(event)
                 else:
                     archive.append(event)
-            if archive:
+            index = self._load_index()
+            index["latestSeq"] = self._latest_seq
+            # Once events leave the hot log only the index remembers the sequence,
+            # so keep them until it is saved; the next compact() retries.
+            if archive and self._write_index(index):
                 self._append_archive(archive)
                 self._rewrite_hot(keep)
-            index = self._load_index()
-            if archive:
                 index["lastArchiveAt"] = time.time()
-            self._write_index(self._stats_from_index(index, active_turn_ids=list(active)))
-            return self.stats(active_turn_ids=list(active))
+            stats = self._stats_from_index(index, active_turn_ids=list(active))
+            self._write_index(stats)
+            return stats
 
     def _ensure(self) -> None:
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
@@ -183,19 +190,21 @@ class RuntimeEventStore:
             return {"version": 1, "latestSeq": self._latest_seq}
         return raw if isinstance(raw, dict) else {"version": 1, "latestSeq": self._latest_seq}
 
-    def _write_index(self, index: dict[str, Any]) -> None:
+    def _write_index(self, index: dict[str, Any]) -> bool:
+        """Return whether the index reached disk."""
         payload = dict(index)
         payload["version"] = 1
         tmp = self.index_file.with_name(f".{self.index_file.name}.{uuid4().hex}.tmp")
         try:
             tmp.write_text(json.dumps(_json_safe(payload), ensure_ascii=False, indent=2), encoding="utf-8")
             _replace_with_permission_retry(tmp, self.index_file, retries=5, delay=0.03)
+            return True
         except PermissionError:
-            # Runtime events are durable in events.jsonl; index.json is a cache
-            # that can be rebuilt from the hot log. On Windows, antivirus or a
-            # concurrent reader can transiently lock index.json and raise
-            # WinError 5. Do not abort the user turn for this non-critical cache.
+            # On Windows, antivirus or a concurrent reader can transiently lock
+            # index.json and raise WinError 5. Do not abort the user turn: the
+            # events are still durable in events.jsonl.
             tmp.unlink(missing_ok=True)
+            return False
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise

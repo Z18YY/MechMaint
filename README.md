@@ -95,7 +95,7 @@ mechdiag-agent doctor --dev
 | `memory/tokens.jsonl` | `TokenTracker` 首次写入 | append |
 | `memory/control/state.json` | `ControlStore` 首次启动 | 当前 ask / plan 等待状态 |
 | `memory/runtime/events.jsonl` | `RuntimeEventStore` 首次启动 | Chat 行为事件热日志，只保留活跃 turn |
-| `memory/runtime/index.json` | `RuntimeEventStore` 首次启动 | Runtime 热/冷统计索引 |
+| `memory/runtime/index.json` | `RuntimeEventStore` 首次启动 | Runtime 热/冷统计索引，仅在归档轮转时刷新 |
 | `memory/runtime/archive/*.jsonl.gz` | Runtime 维护/压缩后生成 | 已归档的旧行为事件 |
 | `memory/rag/lancedb/` | RAG 首次入库/检索初始化后生成 | LanceDB 本地向量库目录，保存知识库 chunk 索引 |
 | `memory/external/state.json` | `ExternalBridgeStore` 首次写入 | 外部平台基础层的 seen / pending / outbox durable 状态 |
