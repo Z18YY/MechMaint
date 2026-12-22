@@ -40,8 +40,8 @@ class DispatchSubagentTool(Tool):
     def description(self) -> str:
         return (
             "派遣一个子代理去单独完成任务。子代理有自己独立的上下文, 办完只回传"
-            "一段文字总结, 不污染主上下文。适用于: 抓取并阅读多个网页、"
-            "批量执行命令并整理输出、需要试错的探索性搜索、跨多文件查找等。"
+            "一段文字总结, 不污染主上下文。适用于只读检查、信号分析与跨文件检索。"
+            "命令执行与文件改动需由主代理发起并遵循权限审批。"
             "仅在非 Plan 模式、无待处理 Ask/Plan 且权限允许时使用。"
             "若多件差事互不依赖, 可在同一回复中发出多个 dispatch_subagent, "
             "运行时会并发派遣并按原 tool_use 顺序回填结果。\n\n"
@@ -98,7 +98,7 @@ class DispatchSubagentTool(Tool):
         sub_registry = ToolRegistry()
         for tool_name in spec.tool_names:
             tool = self._parent_registry.get(tool_name)
-            if tool is not None:
+            if tool is not None and tool.read_only:
                 sub_registry.register(tool)
 
         subagent_task = _compose_subagent_task(

@@ -310,9 +310,11 @@ def _resolve_credentials(
 ) -> tuple[str | None, str | None, dict | None, dict | None]:
     """entry-level → providers-level → spec defaults。"""
     p = providers.get(spec.name)
-    api_key = entry.api_key or (p.api_key if p else None)
     api_base = entry.api_base or (p.api_base if p else None)
-    extra_headers = entry.extra_headers or (p.extra_headers if p else None)
+    provider_base = (p.api_base if p else None) or spec.default_api_base or ""
+    same_destination = not entry.api_base or entry.api_base.rstrip("/") == provider_base.rstrip("/")
+    api_key = entry.api_key or (p.api_key if p and same_destination else None)
+    extra_headers = entry.extra_headers or (p.extra_headers if p and same_destination else None)
     extra_body = entry.extra_body or (p.extra_body if p else None)
     return api_key, api_base, extra_headers, extra_body
 

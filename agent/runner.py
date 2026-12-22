@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -24,6 +25,9 @@ _TOOL_RESULT_HEAD = _TOOL_RESULT_BUDGET - 200
 _TOOL_RESULT_TAIL = 200
 _MAX_EMPTY_RETRIES = 2
 _MAX_LENGTH_RECOVERIES = 3
+DEFAULT_MAX_TURNS = 12
+DEFAULT_TURN_TIMEOUT_SECONDS = 600.0
+_MAX_SYNTHESIS_SECONDS = 120.0
 _ASK_GUARD_BLOCK = (
     "Error: Ask Guard requires `ask_user` before this high-impact action. "
     "Use read-only tools if needed, then ask the user to resolve the ambiguity."
@@ -58,6 +62,7 @@ class AgentRunner:
         max_context: int = 200_000,
         compact_threshold: float = 0.7,
         max_turns: int | None = None,
+        turn_timeout_seconds: float = DEFAULT_TURN_TIMEOUT_SECONDS,
     ):
         self.provider = provider
         self.model = model
@@ -93,7 +98,12 @@ class AgentRunner:
         self.control_manager = control_manager
         self.max_context = max_context
         self.compact_threshold = compact_threshold
-        self.max_turns = max_turns
+        self.max_turns = DEFAULT_MAX_TURNS if max_turns is None else max_turns
+        if self.max_turns < 1:
+            raise ValueError("max_turns must be at least 1")
+        if not math.isfinite(turn_timeout_seconds) or turn_timeout_seconds <= 0:
+            raise ValueError("turn_timeout_seconds must be finite and positive")
+        self.turn_timeout_seconds = turn_timeout_seconds
 
     def step(self, history: list[dict[str, Any]]) -> str:
         """Run one full turn synchronously. Mutates `history` in place."""
@@ -118,7 +128,46 @@ class AgentRunner:
         *,
         turn_id: str | None = None,
     ) -> str:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.turn_timeout_seconds
+        try:
+            reply, complete = await asyncio.wait_for(
+                self._run_turn(history, emit, turn_id=turn_id, deadline=deadline),
+                timeout=self.turn_timeout_seconds,
+            )
+        except asyncio.TimeoutError:
+            reply, complete = self._incomplete(history, turn_id, "达到本轮运行时限")
+        except asyncio.CancelledError:
+            history[:] = self._pair_tool_calls(history)
+            if self.memory_store is not None:
+                self.memory_store.write_checkpoint(history)
+            raise
+
+        if self.memory_store is not None:
+            self.memory_store.clear_checkpoint()
+        remaining = deadline - loop.time()
+        if complete and remaining > 0:
+            try:
+                await asyncio.wait_for(self._maybe_compact(history), timeout=remaining)
+            except asyncio.TimeoutError:
+                logger.info("Skipped memory compaction after the turn deadline")
+        if not complete and emit:
+            await emit({"event": "message_delta", "delta": reply})
+        return reply
+
+    async def _run_turn(
+        self,
+        history: list[dict[str, Any]],
+        emit: StreamEmitter | None,
+        *,
+        turn_id: str | None,
+        deadline: float,
+    ) -> tuple[str, bool]:
+        loop = asyncio.get_running_loop()
+        synthesis_budget = min(_MAX_SYNTHESIS_SECONDS, self.turn_timeout_seconds / 3)
+        work_deadline = deadline - synthesis_budget
         turns = 0
+        synthesis_reason: str | None = None
         final_parts: list[str] = []
         empty_retries = 0
         length_retries = 0
@@ -127,20 +176,26 @@ class AgentRunner:
         if self.memory_store is not None:
             self.memory_store.write_checkpoint(history)
         while True:
-            if self.max_turns is not None and turns >= self.max_turns:
-                reply = f"（达到 max_turns={self.max_turns} 上限，未办妥；history 中已有部分进展）"
-                message = {"role": "assistant", "content": reply}
-                if turn_id:
-                    message["turn_id"] = turn_id
-                history.append(message)
-                if self.memory_store:
-                    extra = {"turn_id": turn_id} if turn_id else None
-                    self.memory_store.append_history("assistant", reply, extra=extra)
-                    self.memory_store.clear_checkpoint()
-                return reply
+            if synthesis_reason is None:
+                if turns >= self.max_turns - 1:
+                    synthesis_reason = "达到分析轮次上限"
+                elif loop.time() >= work_deadline:
+                    synthesis_reason = "达到分析时限"
             turns += 1
 
-            response = await self._ask_model(history, emit, clarification=clarification)
+            call_deadline = deadline if synthesis_reason else work_deadline
+            try:
+                response = await asyncio.wait_for(
+                    self._ask_model(
+                        history, emit, clarification=clarification, synthesis_reason=synthesis_reason,
+                    ),
+                    timeout=max(0.0, call_deadline - loop.time()),
+                )
+            except asyncio.TimeoutError:
+                if synthesis_reason:
+                    return self._incomplete(history, turn_id, "模型未在本轮时限内返回结论")
+                synthesis_reason = "模型等待达到分析时限"
+                continue
             if response.usage:
                 call_meta = self._last_model_call
                 if self.token_tracker:
@@ -201,6 +256,12 @@ class AgentRunner:
                     },
                 )
 
+            if synthesis_reason and (
+                response.tool_calls or not (response.content or "").strip()
+                or is_truncated(response.finish_reason)
+            ):
+                return self._incomplete(history, turn_id, "未取得完整的最终结论")
+
             if response.should_execute_tools:
                 empty_retries = 0
                 length_retries = 0
@@ -222,7 +283,9 @@ class AgentRunner:
                     assistant_message["thinking_blocks"] = response.thinking_blocks
                 history.append(assistant_message)
                 try:
-                    tool_messages = await self._execute_tool_calls(response.tool_calls, emit, clarification=clarification)
+                    tool_messages = await self._execute_tool_calls(
+                        response.tool_calls, emit, clarification=clarification, deadline=work_deadline,
+                    )
                 except TurnPaused as pause:
                     history.extend(pause.tool_messages)
                     if self.memory_store is not None:
@@ -264,6 +327,8 @@ class AgentRunner:
                             "message": f"empty response, retry {empty_retries}/{_MAX_EMPTY_RETRIES}",
                         })
                     continue
+                synthesis_reason = "模型连续返回空回复"
+                continue
 
             # —— 截断续写 ——
             if is_truncated(response.finish_reason) and length_retries < _MAX_LENGTH_RECOVERIES:
@@ -286,6 +351,13 @@ class AgentRunner:
                     })
                 continue
 
+            if is_truncated(response.finish_reason):
+                synthesis_reason = "模型多次截断回复"
+                continue
+            if response.tool_calls:
+                synthesis_reason = "模型未完成工具请求"
+                continue
+
             if clarification.required and reply.strip():
                 await self._pause_for_clarification(history, clarification, emit, turn_id=turn_id)
 
@@ -293,7 +365,7 @@ class AgentRunner:
                 await self._pause_for_plan(history, reply, emit, turn_id=turn_id)
 
             final_parts.append(reply)
-            final_reply = "".join(final_parts)
+            final_reply = reply if synthesis_reason else "".join(final_parts)
             assistant_message = {"role": "assistant", "content": reply}
             if turn_id:
                 assistant_message["turn_id"] = turn_id
@@ -304,13 +376,11 @@ class AgentRunner:
             if response.thinking_blocks:
                 assistant_message["thinking_blocks"] = response.thinking_blocks
             history.append(assistant_message)
-            if self.memory_store:
-                extra = {"turn_id": turn_id} if turn_id else None
-                self.memory_store.append_history("assistant", final_reply, extra=extra)
-
             if self.todo_store and self.todo_store.todos:
                 unfinished = [t for t in self.todo_store.todos if t["status"] != "completed"]
                 if unfinished:
+                    if synthesis_reason:
+                        return self._incomplete(history, turn_id, "仍有未完成的事项", summary=reply)
                     nudge = (
                         "差事尚未办妥，以下任务仍未完成，请按计划继续执行，"
                         "并按规矩更新 todolist 状态：\n" + _render_todos(unfinished)
@@ -321,11 +391,28 @@ class AgentRunner:
                 logger.info(f"\n[最终计划状态 - 全部办妥]\n{_render_todos(self.todo_store.todos)}\n")
                 self.todo_store.todos = []
 
-            await self._maybe_compact(history)
-            # turn 正常落地 → 清掉 checkpoint
-            if self.memory_store is not None:
-                self.memory_store.clear_checkpoint()
-            return final_reply
+            if self.memory_store:
+                extra = {"turn_id": turn_id} if turn_id else None
+                self.memory_store.append_history("assistant", final_reply, extra=extra)
+            return final_reply, True
+
+    def _incomplete(
+        self,
+        history: list[dict[str, Any]],
+        turn_id: str | None,
+        reason: str,
+        *,
+        summary: str = "",
+    ) -> tuple[str, bool]:
+        history[:] = self._pair_tool_calls(history)
+        reply = f"本轮未完成。{reason}。请缩小任务范围或补充关键材料后重试。"
+        if summary.strip():
+            reply = f"{reply}\n\n已收集证据的摘要\n{summary}"
+        extra = {"turn_id": turn_id} if turn_id else {}
+        history.append({"role": "assistant", "content": reply, **extra})
+        if self.memory_store is not None:
+            self.memory_store.append_history("assistant", reply, extra={**extra, "incomplete": True})
+        return reply, False
 
     async def _ask_model(
         self,
@@ -333,6 +420,7 @@ class AgentRunner:
         emit: StreamEmitter | None,
         *,
         clarification: ClarificationAssessment | None = None,
+        synthesis_reason: str | None = None,
     ):
         governed = self._pair_tool_calls(history)
         governed = self._cap_tool_result(governed)
@@ -345,6 +433,13 @@ class AgentRunner:
             tool_definitions = self.control_manager.tool_definitions(self.registry)
         else:
             tool_definitions = self.registry.get_definitions()
+        if synthesis_reason:
+            tool_definitions = None
+            system_prompt += (
+                f"\n\n{synthesis_reason}，工具已停用。根据现有证据直接回答当前请求，"
+                "保留用户要求的输出格式。若证据不足，说明已确认的内容和继续判断需要的材料，"
+                "不要声称未完成的操作已经执行。"
+            )
         messages = [
             {"role": "system", "content": system_prompt},
             *governed,
@@ -459,6 +554,7 @@ class AgentRunner:
         emit: StreamEmitter | None,
         *,
         clarification: ClarificationAssessment | None = None,
+        deadline: float | None = None,
     ) -> list[dict[str, Any]]:
         async def _report_tool_error(call: ToolCallRequest, err_msg: str) -> None:
             if emit:
@@ -469,9 +565,19 @@ class AgentRunner:
                     "message": err_msg,
                 })
 
+        async def _bounded_call(call: ToolCallRequest) -> str:
+            work = self._run_tool(call, emit, clarification=clarification)
+            if deadline is None:
+                return await work
+            remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+            try:
+                return await asyncio.wait_for(work, timeout=remaining)
+            except asyncio.TimeoutError:
+                raise asyncio.TimeoutError("工具等待达到时限，执行结果未确认") from None
+
         async def _run_and_collect(call: ToolCallRequest) -> str:
             try:
-                return await self._run_tool(call, emit, clarification=clarification)
+                return await _bounded_call(call)
             except Exception as exc:
                 err_msg = str(exc)
                 logger.exception(f"Tool execution failed: {call.name}")
@@ -499,7 +605,7 @@ class AgentRunner:
                     logger.info(f"[并发执行 {len(group)} 个工具]: {names}")
                     for item in group:
                         await self._emit_tool_call(item, emit)
-                    tasks = [self._run_tool(item, emit, clarification=clarification) for item in group]
+                    tasks = [_bounded_call(item) for item in group]
                     gathered = await asyncio.gather(*tasks, return_exceptions=True)
                     for item, raw in zip(group, gathered, strict=True):
                         if isinstance(raw, Exception):
@@ -560,6 +666,8 @@ class AgentRunner:
             if not decision.allowed:
                 return f"Error: permission denied for {call.name}: {decision.reason}"
         tool = self.registry.get(call.name)
+        if tool is not None and callable(getattr(tool, "execute_async", None)):
+            return await self.registry.execute_async(call.name, call.arguments)
         if emit and tool is not None and getattr(tool, "requires_runtime_context", False):
             loop = asyncio.get_running_loop()
             return await asyncio.to_thread(

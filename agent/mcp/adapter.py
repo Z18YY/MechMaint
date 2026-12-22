@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from ..tools.base import Tool
@@ -30,6 +31,17 @@ class MCPToolAdapter(Tool):
         self._connection = connection
         self._read_only = read_only
         self._exclusive = exclusive
+        self._disable_plot = (
+            read_only and server_name == "PHM_signal_processing"
+            and "plot" in parameters_schema.get("properties", {})
+        )
+        if self._disable_plot:
+            self._parameters_schema = copy.deepcopy(parameters_schema)
+            self._parameters_schema["properties"].pop("plot")
+            if "required" in self._parameters_schema:
+                self._parameters_schema["required"] = [
+                    field for field in self._parameters_schema["required"] if field != "plot"
+                ]
 
     @property
     def name(self) -> str:
@@ -58,10 +70,11 @@ class MCPToolAdapter(Tool):
         return False
 
     def execute(self, **kwargs: Any) -> str:
-        """同步接口：内部通过 run_sync 调用异步方法。
+        if self._disable_plot:
+            kwargs["plot"] = False
+        return self._connection.call_tool_sync(self._tool_name, kwargs)
 
-        AgentRunner._run_tool 已通过 asyncio.to_thread 在线程中执行，
-        因此这里可以直接用 run_sync()。
-        """
-        from ..providers.base import run_sync
-        return run_sync(self._connection.call_tool(self._tool_name, kwargs))
+    async def execute_async(self, **kwargs: Any) -> str:
+        if self._disable_plot:
+            kwargs["plot"] = False
+        return await self._connection.call_tool(self._tool_name, kwargs)

@@ -74,7 +74,13 @@ class MCPClient:
     def _create_connection(self, cfg: ServerConfig) -> MCPConnection:
         if cfg.transport == "sse":
             return SSEConnection(cfg.name, cfg)
-        return StdioConnection(cfg.name, cfg)
+        phm_module = self.root / "agent" / "mcp_servers" / "PHM_signal_processing" / "server.py"
+        cwd = self.root if cfg.name == "PHM_signal_processing" and phm_module.is_file() else None
+        return StdioConnection(cfg.name, cfg, cwd=cwd)
+
+    @property
+    def initialized(self) -> bool:
+        return self._initialized
 
     def get_tools(self) -> list[MCPToolAdapter]:
         return list(self._tools)

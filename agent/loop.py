@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import shutil
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from .mcp import MCPClient
 from .memory import MemoryStore
 from .model_router import ModelRouter
 from .rag import RagService
-from .runner import AgentRunner
+from .runner import DEFAULT_MAX_TURNS, DEFAULT_TURN_TIMEOUT_SECONDS, AgentRunner
 from .runner_factory import build_routed_runner
 from .scheduler import SchedulerService, SchedulerStore, SchedulerTool
 from .skills import SkillsLoader
@@ -109,6 +110,7 @@ class AgentLoop:
         self._install_subagent_tool()
 
         self.mcp_client: MCPClient | None = None
+        self._mcp_lock = asyncio.Lock()
         try:
             self.mcp_client = MCPClient(self.root)
         except Exception as exc:
@@ -207,6 +209,8 @@ class AgentLoop:
                 todo_store=self.todos,
                 control_manager=self.control_manager,
                 max_context=self.max_context,
+                max_turns=DEFAULT_MAX_TURNS,
+                turn_timeout_seconds=DEFAULT_TURN_TIMEOUT_SECONDS,
             )
             return
 
@@ -243,32 +247,41 @@ class AgentLoop:
         logger.info(f"[MCP] registered {len(tools)} tools")
 
     async def init_mcp_async(self) -> None:
-        """在运行中的 asyncio 事件循环里初始化 MCP（WebUI 热重载）。"""
+        async with self._mcp_lock:
+            await self._init_mcp()
+
+    async def _init_mcp(self) -> None:
         if not self.mcp_client:
             return
-        if getattr(self.mcp_client, "_initialized", False):
+        if self.mcp_client.initialized:
             return
         try:
             await self.mcp_client.initialize()
             self._register_mcp_tools()
+        except asyncio.CancelledError:
+            await self._close_mcp()
+            raise
         except Exception as exc:
+            await self._close_mcp()
             logger.warning(f"MCP initialization failed: {exc}")
 
     def init_mcp(self) -> None:
-        """同步初始化 MCP（CLI / WebUI 进程启动时调用）。"""
-        if not self.mcp_client:
-            return
-        if getattr(self.mcp_client, "_initialized", False):
-            return
+        """初始化 CLI 的 MCP 连接，复用 CLI 运行工具时的事件循环。"""
         from .providers.base import run_sync
-        try:
-            run_sync(self.mcp_client.initialize())
-            self._register_mcp_tools()
-        except Exception as exc:
-            logger.warning(f"MCP initialization failed: {exc}")
+
+        run_sync(self.init_mcp_async())
+
+    async def reload_mcp_async(self) -> None:
+        async with self._mcp_lock:
+            await self._close_mcp()
+            await self._init_mcp()
 
     async def close_mcp_async(self) -> None:
-        """在运行中的 asyncio 事件循环里关闭 MCP 连接。"""
+        async with self._mcp_lock:
+            await self._close_mcp()
+
+    async def _close_mcp(self) -> None:
+        self.registry.unregister_mcp_tools()
         if not self.mcp_client:
             return
         try:
@@ -280,17 +293,12 @@ class AgentLoop:
         """同步关闭 MCP（仅用于无运行事件循环的 CLI 场景）。"""
         if not self.mcp_client:
             return
-        import asyncio
-
         from .providers.base import run_sync
 
         try:
             asyncio.get_running_loop()
         except RuntimeError:
-            try:
-                run_sync(self.mcp_client.close())
-            except Exception as exc:
-                logger.debug(f"MCP close ignored: {exc}")
+            run_sync(self.close_mcp_async())
             return
         logger.warning(
             "close_mcp() called while event loop is running; use close_mcp_async() instead"
@@ -298,6 +306,12 @@ class AgentLoop:
 
     def run(self) -> None:
         self.init_mcp()
+        try:
+            self._run_cli()
+        finally:
+            self.close_mcp()
+
+    def _run_cli(self) -> None:
         self._print_cli_banner()
         while True:
             user_input = self.console.input("[bold cyan]You[/bold cyan] : ")

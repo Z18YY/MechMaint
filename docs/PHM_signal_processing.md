@@ -1,6 +1,6 @@
 # PHM Signal Processing MCP
 
-`PHM_signal_processing` 是仓库内置的 stdio MCP 服务，用于把常用振动信号处理算法暴露给 Agent。第一版工具只读信号文件，输出结构化摘要和图表 artifact，不把大数组直接塞进模型上下文。
+`PHM_signal_processing` 是仓库内置的 stdio MCP 服务，用于把常用振动信号处理算法暴露给 Agent。工具读取信号文件并返回结构化摘要，可按调用权限生成图表。
 
 ## 启动方式
 
@@ -42,7 +42,7 @@ Agent 可见工具名会按现有 MCP adapter 变为：
 
 ## Artifact 策略
 
-每次工具调用会在以下目录生成独立 run artifact：
+按上面的示例注册为 `read_only: true` 后，Agent 调用会强制关闭绘图，子代理也使用同一规则。需要保存图表时，可由用户直接调用 MCP，或将对应工具配置为 `read_only: false`，在允许写入的权限模式下使用 `plot: true`。支持绘图的调用会在以下目录生成独立产物：
 
 ```text
 memory/artifacts/signal/YYYY-MM/<signal-stem>-<run-id>/
@@ -76,7 +76,7 @@ MCP 返回 JSON 中只包含可推理摘要、峰值、匹配结果、warning �
 - `rpm`
 - `bearing_fault_frequencies`
 - `top_n_peaks`
-- `plot`
+- `plot`（仅对允许写入的调用开放）
 
 ## 轴承诊断配合
 

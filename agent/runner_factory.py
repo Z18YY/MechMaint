@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from .model_router import ModelRoute
-from .runner import AgentRunner
+from .runner import DEFAULT_MAX_TURNS, DEFAULT_TURN_TIMEOUT_SECONDS, AgentRunner
 from .telemetry import TokenTracker
 from .tools import ToolRegistry
 
@@ -21,7 +21,8 @@ def build_routed_runner(
     todo_store=None,
     control_manager=None,
     max_context: int | None = None,
-    max_turns: int = 12,
+    max_turns: int = DEFAULT_MAX_TURNS,
+    turn_timeout_seconds: float = DEFAULT_TURN_TIMEOUT_SECONDS,
 ) -> AgentRunner:
     snapshot = route.snapshot
     fallback = route.fallback
@@ -55,5 +56,6 @@ def build_routed_runner(
         todo_store=todo_store,
         control_manager=control_manager,
         max_turns=max_turns,
+        turn_timeout_seconds=turn_timeout_seconds,
         **kwargs,
     )

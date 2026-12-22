@@ -9,6 +9,7 @@ from typing import Any
 
 from loguru import logger
 
+from ..permissions.policy import is_credential_path
 from .base import Tool, tool_parameters
 
 
@@ -37,6 +38,12 @@ class _FsTool(Tool):
                 ) from exc
         return p
 
+    def _resolve_readable(self, path: str | Path) -> Path:
+        resolved = self._resolve(str(path))
+        if is_credential_path(str(path)) or is_credential_path(str(resolved)):
+            raise PermissionError("Credential files are unavailable to agent file tools.")
+        return resolved
+
 
 @tool_parameters({
     "type": "object",
@@ -60,20 +67,20 @@ class ReadFileTool(_FsTool):
 
     def execute(self, path: str, offset: int = 1, limit: int | None = None, **kwargs: Any) -> str:
         try:
-            fp = self._resolve(path)
+            fp = self._resolve_readable(path)
             if not fp.exists():
                 return f"Error: File not found: {path}"
             if not fp.is_file():
                 return f"Error: Not a file: {path}"
+            read_path = self._resolve_readable(_sidecar_path(fp) or fp)
             try:
-                mode = fp.stat().st_mode
+                status = read_path.stat()
             except OSError as exc:
                 return f"Error: Cannot stat file: {exc}"
-            if not stat.S_ISREG(mode):
+            if not stat.S_ISREG(status.st_mode):
                 return f"Error: Not a regular file: {path}"
 
-            read_path = _sidecar_path(fp) or fp
-            size = read_path.stat().st_size
+            size = status.st_size
             if size > self._MAX_FILE_BYTES:
                 return (
                     f"Error: File too large: {read_path} has {size} bytes "

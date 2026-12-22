@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import shutil
-import tempfile
 import uuid
 import zipfile
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +23,8 @@ from ..runtime import RuntimeEventStore
 from ..runtime import events as runtime_events
 from ..runtime.active import ActiveTaskInfo, ActiveTaskRegistry
 from ..watchlist import WatchlistService
+from .credentials import mask_values, restore_values
+from .mutation_guard import assert_web_mutation_allowed
 from .services import (
     ChatService,
     DiagnosticsService,
@@ -33,8 +34,7 @@ from .services import (
     SchedulerJobExecutor,
     SchedulerWebService,
 )
-
-_SKILL_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,80}$")
+from .skill_archive import MAX_ARCHIVE_BYTES, install_skill_archive, skill_path
 
 
 class WebUIState:
@@ -52,7 +52,6 @@ class WebUIState:
         self.static_dir = self.root / "webui" / "dist"
         self._ensure_tool_config()
         self.loop = AgentLoop(root=self.root, verbose=False, startup_compaction=False)
-        self.loop.init_mcp()
         self.mainline_turn_service = MainlineTurnService(self)
         self.external_bridge = ExternalBridgeService(
             submit_turn=self.mainline_turn_service.submit,
@@ -221,53 +220,44 @@ class WebUIState:
 
     async def post_skill(self, request: web.Request) -> web.Response:
         body = await self._body(request)
+        assert_web_mutation_allowed(self.control(), area="skill", action="write")
         data = self.write_skill(str(body.get("name") or ""), str(body.get("content") or ""))
         return self._json(data)
 
     async def delete_skill(self, request: web.Request) -> web.Response:
         name = request.query.get("name", "")
-        if not _SKILL_RE.match(name):
-            raise web.HTTPBadRequest(reason="Invalid skill name")
-        skill_dir = self.root / "skills" / name
+        assert_web_mutation_allowed(self.control(), area="skill", action="delete")
+        try:
+            skill_dir = skill_path(self.root / "skills", name)
+        except ValueError as exc:
+            raise web.HTTPBadRequest(reason=str(exc)) from exc
         if not skill_dir.exists():
             raise web.HTTPNotFound(reason=f"Skill not found: {name}")
-        shutil.rmtree(skill_dir, ignore_errors=True)
+        shutil.rmtree(skill_dir)
         self.loop.refresh_runtime_context()
         return self._json({"deleted": name})
 
     async def import_skills(self, request: web.Request) -> web.Response:
+        assert_web_mutation_allowed(self.control(), area="skill", action="import")
         reader = await request.multipart()
         field = await reader.next()
         if field is None or field.name != "file":
             raise web.HTTPBadRequest(reason="Expected multipart field 'file'")
-        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+        payload = BytesIO()
+        while chunk := await field.read_chunk():
+            size = payload.tell() + len(chunk)
+            if size > MAX_ARCHIVE_BYTES:
+                raise web.HTTPRequestEntityTooLarge(max_size=MAX_ARCHIVE_BYTES, actual_size=size)
+            payload.write(chunk)
+        # The request may have waited while uploading. Recheck before modifying files.
+        assert_web_mutation_allowed(self.control(), area="skill", action="import")
         try:
-            while True:
-                chunk = await field.read_chunk()
-                if not chunk:
-                    break
-                tmp.write(chunk)
-            tmp.close()
-            with zipfile.ZipFile(tmp.name, "r") as zf:
-                namelist = zf.namelist()
-                if not namelist:
-                    raise web.HTTPBadRequest(reason="Empty zip file")
-                root = namelist[0].split("/")[0]
-                if not root or root == ".":
-                    raise web.HTTPBadRequest(reason="Cannot determine root directory from zip")
-                skill_md = f"{root}/SKILL.md"
-                if skill_md not in namelist and f"{root}SKILL.md" in namelist:
-                    skill_md = f"{root}SKILL.md"
-                if skill_md not in namelist:
-                    raise web.HTTPBadRequest(reason=f"Missing SKILL.md in zip root ({root})")
-                target = self.root / "skills" / root
-                if target.exists():
-                    shutil.rmtree(target, ignore_errors=True)
-                zf.extractall(self.root / "skills")
-            self.loop.refresh_runtime_context()
-            return self._json({"imported": root})
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+            with zipfile.ZipFile(payload) as archive:
+                name = install_skill_archive(self.root / "skills", archive)
+        except (ValueError, zipfile.BadZipFile, RuntimeError, FileExistsError, NotADirectoryError) as exc:
+            raise web.HTTPBadRequest(reason="Invalid or unsafe skill ZIP") from exc
+        self.loop.refresh_runtime_context()
+        return self._json({"imported": name})
 
     async def get_config(self, request: web.Request) -> web.Response:
         return self._json(self.read_user_config())
@@ -447,30 +437,53 @@ npm run build</code>
         return out
 
     async def get_mcp_config(self, request: web.Request) -> web.Response:
-        config = load_mcp_config(self.root)
+        config = load_mcp_config(self.root, expand_env=False)
         raw: dict[str, Any] = {"servers": {}, "defaults": config.defaults}
         for name, server in config.servers.items():
             raw["servers"][name] = {
                 "transport": server.transport,
                 "command": server.command,
                 "args": list(server.args),
-                "env": server.env,
+                "env": mask_values(server.env),
                 "url": server.url,
-                "headers": server.headers,
+                "headers": mask_values(server.headers),
                 "enabled": server.enabled,
                 "tool_overrides": server.tool_overrides,
             }
         return self._json(raw)
 
     async def post_mcp_config(self, request: web.Request) -> web.Response:
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType(reason="MCP configuration requires JSON")
         body = await self._body(request)
         if not isinstance(body.get("servers"), dict):
             raise web.HTTPBadRequest(reason="mcp_config: 'servers' must be an object")
-        save_mcp_config(self.root, body)
-        # 重新加载 MCP：关闭旧连接，重新初始化
-        await self.loop.close_mcp_async()
-        self.loop.registry.unregister_mcp_tools()
-        await self.loop.init_mcp_async()
+        assert_web_mutation_allowed(self.control(), area="MCP", action="configure")
+        if self.active_turn:
+            raise web.HTTPConflict(reason="Cannot change MCP configuration while a turn is active")
+        async with self.lock:
+            assert_web_mutation_allowed(self.control(), area="MCP", action="configure")
+            existing = load_mcp_config(self.root, expand_env=False)
+            try:
+                for name, incoming in body["servers"].items():
+                    if not isinstance(incoming, dict) or not isinstance(incoming.get("args", []), list):
+                        raise ValueError("Invalid MCP server configuration")
+                    previous = existing.servers.get(name)
+                    same_destination = bool(previous and (
+                        str(incoming.get("transport", "stdio")), incoming.get("command") or None,
+                        tuple(incoming.get("args", [])), incoming.get("url") or None,
+                    ) == (previous.transport, previous.command, previous.args, previous.url))
+                    for field in ("env", "headers"):
+                        values = incoming.get(field, {})
+                        if not isinstance(values, dict):
+                            raise ValueError(f"MCP {field} must be an object")
+                        restore_values(
+                            values, getattr(previous, field, {}), same_destination=same_destination,
+                        )
+                save_mcp_config(self.root, body)
+            except ValueError as exc:
+                raise web.HTTPBadRequest(reason=str(exc)) from exc
+            await self.loop.reload_mcp_async()
         return self._json({"saved": True})
 
     def skills(self) -> list[dict[str, Any]]:
@@ -497,11 +510,14 @@ npm run build</code>
         }
 
     def write_skill(self, name: str, content: str) -> dict[str, Any]:
-        if not _SKILL_RE.match(name):
-            raise web.HTTPBadRequest(reason="Skill name must be a safe directory name")
-        skill_dir = self.root / "skills" / name
+        try:
+            skill_dir = skill_path(self.root / "skills", name)
+        except ValueError as exc:
+            raise web.HTTPBadRequest(reason=str(exc)) from exc
         skill_dir.mkdir(parents=True, exist_ok=True)
         path = skill_dir / "SKILL.md"
+        if path.is_symlink() or path.resolve().parent != skill_dir.resolve():
+            raise web.HTTPBadRequest(reason="Skill file must be inside its directory")
         path.write_text(content.rstrip() + "\n", encoding="utf-8")
         self.loop.refresh_runtime_context()
         return self.read_skill(name)

@@ -1,28 +1,10 @@
 from __future__ import annotations
 
-import re
-from pathlib import PurePosixPath
+import json
+from pathlib import PureWindowsPath
 from typing import Any
 
 from .models import PermissionDecision, PermissionMode, RiskLevel
-
-_HIGH_RISK_COMMAND = re.compile(
-    r"("
-    r"\bgit\s+push\b|"
-    r"\bgh\s+(pr\s+merge|release|workflow|run)\b|"
-    r"\brm\s+(-[^\s]*r|-[^\s]*f|--recursive|--force)\b|"
-    r"\bsudo\b|"
-    r"\bchmod\b|\bchown\b|"
-    r"\bdeploy\b|\bpublish\b|\brelease\b|"
-    r"\bnpm\s+(install|publish)\b|"
-    r"\bpip\s+install\b|"
-    r"\bbrew\s+install\b|"
-    r"\bdocker\s+(push|compose\s+up|run)\b|"
-    r"\bkubectl\b|"
-    r"\bterraform\s+(apply|destroy)\b"
-    r")",
-    re.IGNORECASE,
-)
 
 _SENSITIVE_PATH_PARTS = {
     ".git",
@@ -30,14 +12,14 @@ _SENSITIVE_PATH_PARTS = {
     "node_modules",
 }
 
-_SENSITIVE_PATH_PREFIXES = {
-    "webui/dist",
+_CREDENTIAL_FILENAMES = {
+    "mcp_config.json",
+    "model_config.json",
+    "rag_config.json",
 }
 
-_SENSITIVE_FILENAMES = {
-    ".env",
-    "model_config.json",
-}
+# Leave space for the labels in Interaction.ask's 1000-character context.
+_MAX_COMMAND_PREVIEW = 800
 
 
 class PermissionPolicy:
@@ -97,12 +79,17 @@ class PermissionPolicy:
     ) -> PermissionDecision:
         if tool_name == "run_command":
             command = str(arguments.get("command") or "")
-            if _HIGH_RISK_COMMAND.search(command):
-                return PermissionDecision.approval(
+            if len(json.dumps(command, ensure_ascii=False)) > _MAX_COMMAND_PREVIEW:
+                return PermissionDecision.deny(
                     tool_name=tool_name,
                     arguments=arguments,
-                    reason=f"high-impact shell command: {command[:160]}",
+                    reason="shell command is too long to display completely for approval",
                 )
+            return PermissionDecision.approval(
+                tool_name=tool_name,
+                arguments=arguments,
+                reason="shell command requires explicit approval",
+            )
         if tool_name == "scheduler":
             action = _scheduler_action(arguments)
             if action == "list":
@@ -132,19 +119,35 @@ class PermissionPolicy:
         return PermissionDecision.allow(tool_name=tool_name, arguments=arguments)
 
 
-def _is_sensitive_path(path: str) -> bool:
-    if not path:
+def _path_parts(path: str) -> tuple[str, ...]:
+    path_value = PureWindowsPath(path.strip())
+    parts = path_value.parts[1:] if path_value.anchor else path_value.parts
+    # Windows paths may use case aliases, trailing dots, and alternate streams.
+    return tuple(
+        ".." if part.rstrip() == ".." else part.partition(":")[0].rstrip(" .").casefold()
+        for part in parts
+    )
+
+
+def is_credential_path(path: str) -> bool:
+    parts = _path_parts(path)
+    if not parts:
         return False
-    normalized = path.replace("\\", "/").strip()
-    parts = PurePosixPath(normalized).parts
+    name = parts[-1]
+    return name in _CREDENTIAL_FILENAMES or name == ".env" or name.startswith(".env.")
+
+
+def _is_sensitive_path(path: str) -> bool:
+    parts = _path_parts(path)
+    if not parts:
+        return False
     if any(part in _SENSITIVE_PATH_PARTS for part in parts):
         return True
-    if any(normalized == prefix or normalized.startswith(f"{prefix}/") for prefix in _SENSITIVE_PATH_PREFIXES):
+    if any(parent == "webui" and child == "dist" for parent, child in zip(parts, parts[1:], strict=False)):
         return True
-    if normalized.startswith("../") or "/../" in normalized:
+    if ".." in parts:
         return True
-    name = PurePosixPath(normalized).name
-    return name in _SENSITIVE_FILENAMES or name.endswith(".local.md")
+    return is_credential_path(path) or parts[-1].endswith(".local.md")
 
 
 def _scheduler_action(arguments: dict[str, Any]) -> str:
