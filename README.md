@@ -383,7 +383,7 @@ Chat 页面只展示未压缩 turn 的完整行为细节；压缩前的工具调
 
 | | 工具 | 作用 | 并发安全 |
 |---|------|------|----------|
-| <img src="assets/tools/tool-shell.png"    width="20" alt="" /> | `run_command`             | 执行 shell 命令               | ✗ |
+| <img src="assets/tools/tool-shell.png"    width="20" alt="" /> | `run_command`             | 执行 shell 命令（120 秒超时，超时会终止整个进程树并返回已有输出） | ✗ |
 | <img src="assets/tools/tool-web.png"      width="20" alt="" /> | `web_fetch`               | 抓取 URL 内容                 | ✓ |
 | <img src="assets/tools/tool-read.png"     width="20" alt="" /> | `read_file`               | 工作区文件读取                | ✓ |
 | <img src="assets/tools/tool-write.png"    width="20" alt="" /> | `write_file`              | 工作区文件写入                | ✗ |
@@ -529,6 +529,7 @@ MechMaint 内置 MCP Client，可连接外部 MCP 服务器扩展工具能力。
 
 ### 安全提示
 
+- MCP 服务中途退出或断开后，**下一次工具调用会自动重连**；若在调用途中断开，本次调用会报错且不自动重试（操作可能已执行）。启动时就连接失败的服务不会注册工具，仍需在设置页重新保存 MCP 配置
 - MCP 子进程**仅继承白名单环境变量**（PATH、HOME、USER 等），API key 等敏感变量不会泄露给第三方 MCP 服务器
 - 工具名格式为 `mcp_{server}_{tool}`，与内置工具隔离
 - 单服务器连接失败不影响其他服务器和内置工具
