@@ -16,8 +16,10 @@ function pinToBottom() {
   if (el) el.scrollTop = el.scrollHeight
 }
 
+// Only the tail grows while streaming; deep-watching every message would walk
+// the whole chat for each token.
 watch(
-  () => props.messages,
+  () => [props.messages.length, props.messages.at(-1)],
   () => nextTick(pinToBottom),
   { deep: true, flush: 'post' },
 )

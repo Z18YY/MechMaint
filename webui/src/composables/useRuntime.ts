@@ -25,6 +25,7 @@ function compactJson(value: unknown, limit = 180) {
 const SCHEDULER_CLIENT_ID_PREFIX = 'scheduler:'
   const SCHEDULER_TRIGGER_PREFIXES = ['定时任务触发 ·', 'Scheduler 触发 ·']
 const SCHEDULER_DONE_PENDING_MS = 2500
+const PERSIST_INTERVAL_MS = 1000
 
 function schedulerTriggerPrefix(content: string) {
   const text = content.trimStart()
@@ -74,14 +75,23 @@ export function useRuntime(options: {
   let pendingClearTimer: number | undefined
   let pendingVersion = 0
   let rehydrating = false
+  let persistTimer: number | undefined
 
   const currentAssistant = computed(() => messages.value.find((message) => message.id === currentAssistantId.value && message.role === 'assistant') as AssistantMessage | undefined)
 
+  // Every message change comes with a new event seq, a new message or a new
+  // current assistant. Watching those avoids walking the whole chat per token.
   watch(
-    [messages, currentAssistantId, busy, lastSeq],
-    persistRuntimeSnapshot,
-    { deep: true },
+    [currentAssistantId, messages, () => messages.value.length, busy, lastSeq],
+    ([assistantId], [previousAssistantId]) => {
+      const replyEnded = !assistantId && Boolean(previousAssistantId)
+      if (replyEnded) persistRuntimeSnapshot()
+      else schedulePersist()
+    },
   )
+  window.addEventListener('pagehide', () => {
+    if (persistTimer !== undefined) persistRuntimeSnapshot()
+  })
 
   function runtimeText() {
     if (busy.value) return '正在办差'
@@ -845,7 +855,14 @@ export function useRuntime(options: {
     if (state.startedAt) state.durationMs = Math.max(0, endedAt - state.startedAt)
   }
 
+  function schedulePersist() {
+    if (persistTimer !== undefined) return
+    persistTimer = window.setTimeout(persistRuntimeSnapshot, PERSIST_INTERVAL_MS)
+  }
+
   function persistRuntimeSnapshot() {
+    window.clearTimeout(persistTimer)
+    persistTimer = undefined
     if (!messages.value.length) {
       clearRuntimeSnapshot()
       return

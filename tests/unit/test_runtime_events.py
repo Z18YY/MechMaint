@@ -54,12 +54,32 @@ def test_runtime_event_store_stats_include_active_turns(tmp_path: Path) -> None:
     assert stats["path"] == "memory/runtime/events.jsonl"
 
 
-def test_runtime_event_store_index_replace_permission_error_does_not_abort_append(
+def test_append_never_rereads_the_hot_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = RuntimeEventStore(tmp_path)
+    original_open = Path.open
+    reads: list[str] = []
+
+    def recording_open(self: Path, mode: str = "r", *args, **kwargs):
+        if self == store.events_file and "r" in mode:
+            reads.append(mode)
+        return original_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", recording_open)
+
+    for index in range(3):
+        store.append({"event": "message_delta", "delta": str(index)}, turn_id="turn_1")
+
+    assert reads == []
+    assert [event["delta"] for event in store.replay_after(0)] == ["0", "1", "2"]
+
+
+def test_runtime_event_store_keeps_seq_when_index_cannot_be_written_during_compact(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store = RuntimeEventStore(tmp_path)
     original_replace = Path.replace
+    store.append({"event": "user_message", "content": "hello"}, turn_id="turn_1")
 
     def flaky_replace(self: Path, target: Path) -> Path:
         if self.name.startswith(".index.json.") and self.name.endswith(".tmp"):
@@ -68,10 +88,10 @@ def test_runtime_event_store_index_replace_permission_error_does_not_abort_appen
 
     monkeypatch.setattr(Path, "replace", flaky_replace)
 
-    payload = store.append({"event": "user_message", "content": "hello"}, turn_id="turn_1")
+    store.compact([])
 
-    assert payload["seq"] == 1
-    assert store.replay_after(0)[0]["content"] == "hello"
+    # Clients resume from last_seq, so numbering must never restart from zero.
+    assert RuntimeEventStore(tmp_path).latest_seq == 1
 
 
 def test_runtime_event_store_compacts_inactive_turns_to_archive(tmp_path: Path) -> None:

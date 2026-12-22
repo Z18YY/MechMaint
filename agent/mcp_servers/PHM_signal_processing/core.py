@@ -450,8 +450,7 @@ def load_signal(
     else:
         raise ValueError("unsupported signal file format; expected CSV, NPY, or WAV")
     values = np.asarray(values, dtype=float)
-    values = values[np.isfinite(values)]
-    if values.size < 4:
+    if np.count_nonzero(np.isfinite(values)) < 4:
         raise ValueError("signal is too short after parsing")
     start = max(0.0, float(start_s or 0.0))
     start_idx = int(start * sr)
@@ -459,8 +458,20 @@ def load_signal(
     if start_idx >= values.size:
         raise ValueError("start_s is outside the signal duration")
     values = values[start_idx:max(start_idx + 1, min(stop_idx, values.size))]
-    if values.size < 4:
+    finite_idx = np.flatnonzero(np.isfinite(values))
+    if finite_idx.size < 4:
         raise ValueError("selected signal segment is too short")
+    # Dropping gaps would compress the time axis and shift every frequency, so
+    # interpolate them. Edge gaps (e.g. padded CSV columns) are trimmed instead.
+    first, last = int(finite_idx[0]), int(finite_idx[-1])
+    start += first / sr
+    values = np.interp(np.arange(first, last + 1), finite_idx, values[finite_idx])
+    interpolated = values.size - finite_idx.size
+    if interpolated:
+        warnings.append(
+            f"interpolated {interpolated} missing or non-finite samples "
+            f"({interpolated / values.size:.1%} of the analyzed segment)"
+        )
     if np.max(np.abs(values)) <= _EPS:
         warnings.append("signal amplitude is near zero")
     return SignalData(

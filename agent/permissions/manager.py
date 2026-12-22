@@ -13,7 +13,7 @@ _APPROVAL_CHOICES = frozenset({"允许", "approve", "allow", "yes"})
 class PermissionManager:
     def __init__(self, control_manager):
         self.control_manager = control_manager
-        self.policy = PermissionPolicy()
+        self.policy = PermissionPolicy(control_manager.store.root)
         self._approved_once: set[str] = set()
         self._denied_once: set[str] = set()
 

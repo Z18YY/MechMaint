@@ -1,9 +1,13 @@
 """Tests for RunCommand safety fences."""
 
-import subprocess
+import os
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
+from agent.tools import shell
 from agent.tools.shell import _DENY_PATTERNS, RunCommand
 
 
@@ -56,49 +60,96 @@ class TestDenyPatterns:
             assert not pattern.search(command), f"Pattern {pattern.pattern!r} wrongly matched {command!r}"
 
 
+def _python(tmp_path: Path, source: str, name: str = "script.py") -> str:
+    """Return a shell command that runs source with the current interpreter."""
+    script = tmp_path / name
+    script.write_text(source, encoding="utf-8")
+    return f'"{sys.executable}" "{script}"'
+
+
 class TestShellExecution:
-    """Verify basic command execution."""
+    """Verify real command execution."""
 
     def test_echo(self) -> None:
-        tool = RunCommand()
-        result = tool.execute(command='echo "hello world"')
-        assert "hello world" in result
+        assert "hello world" in RunCommand().execute(command='echo "hello world"')
 
-    def test_timeout(self, monkeypatch) -> None:
-        """Commands exceeding 120s should be killed."""
-        def timeout(command, **kwargs):
-            assert kwargs["timeout"] == 120
-            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+    def test_runs_in_workspace(self, tmp_path: Path) -> None:
+        command = _python(tmp_path, "import os; print(os.getcwd())")
+        assert Path(RunCommand(workspace=tmp_path).execute(command=command)).samefile(tmp_path)
 
-        monkeypatch.setattr(subprocess, "run", timeout)
-        tool = RunCommand()
-        result = tool.execute(command="echo timeout-test")
-        assert result.startswith("Error: command timed out")
+    def test_failure_reports_exit_code_and_stderr(self, tmp_path: Path) -> None:
+        command = _python(tmp_path, "import sys; print('missing', file=sys.stderr); sys.exit(3)")
+        assert RunCommand().execute(command=command) == "Error: command exited with code 3\nmissing"
 
-    def test_cwd(self, tmp_path, monkeypatch) -> None:
-        """Commands should run in the specified workspace."""
-        def show_cwd(command, **kwargs):
-            return subprocess.CompletedProcess(command, 0, kwargs["cwd"], "")
+    def test_stdout_and_stderr_are_labelled(self, tmp_path: Path) -> None:
+        command = _python(tmp_path, "import sys; print('out'); print('err', file=sys.stderr)")
+        assert RunCommand().execute(command=command) == "stdout:\nout\n\nstderr:\nerr"
 
-        monkeypatch.setattr(subprocess, "run", show_cwd)
-        result = RunCommand(workspace=tmp_path).execute(command="echo cwd-test")
-        assert result == str(tmp_path)
-
-    def test_stderr_returned(self, monkeypatch) -> None:
-        """stderr should be returned when stdout is empty."""
-        monkeypatch.setattr(
-            subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(command, 1, "", "missing"),
-        )
-        tool = RunCommand()
-        result = tool.execute(command="echo stderr-test")
-        assert result.startswith("Error: command exited with code")
-        assert "missing" in result
-
-    def test_long_output_is_capped(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "x\n" * 30000, ""),
-        )
-        tool = RunCommand()
-        result = tool.execute(command="echo long-output-test")
+    def test_long_output_is_capped(self, tmp_path: Path) -> None:
+        result = RunCommand().execute(command=_python(tmp_path, "print('x\\n' * 30000)"))
         assert "truncated" in result
         assert len(result) < 21_000
+
+    def test_secrets_are_not_inherited(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setenv("DEMO_API_KEY", "secret")
+        command = _python(tmp_path, "import os; print(os.environ.get('DEMO_API_KEY'))")
+        assert RunCommand().execute(command=command) == "None"
+
+    def test_timeout_stops_the_whole_process_tree(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setattr(shell, "_TIMEOUT_SECONDS", 2, raising=False)
+        heartbeat = tmp_path / "heartbeat"
+        _python(tmp_path, (
+            "import pathlib, time\n"
+            "for _ in range(80):\n"
+            f"    pathlib.Path({str(heartbeat)!r}).write_text(str(time.time()))\n"
+            "    time.sleep(0.1)\n"
+        ), "child.py")
+        command = _python(tmp_path, (
+            "import subprocess, sys\n"
+            "print('started', flush=True)\n"
+            f"subprocess.run([sys.executable, {str(tmp_path / 'child.py')!r}])\n"
+        ))
+
+        started = time.monotonic()
+        result = RunCommand().execute(command=command)
+
+        assert result == "Error: command timed out after 2 seconds\nstarted"
+        assert time.monotonic() - started < 6
+        last_beat = heartbeat.read_text()
+        time.sleep(0.5)
+        assert heartbeat.read_text() == last_beat
+
+    def test_background_child_does_not_block_the_command(self, tmp_path: Path) -> None:
+        sleeper = _python(tmp_path, "import time; time.sleep(6)")
+        command = f'start /b "" {sleeper}' if sys.platform == "win32" else f"{sleeper} &"
+
+        started = time.monotonic()
+        RunCommand().execute(command=command)
+
+        assert time.monotonic() - started < 4
+
+    def test_utf8_output_is_readable(self, tmp_path: Path) -> None:
+        command = _python(tmp_path, "import sys; sys.stdout.buffer.write('轴承 ✓ 正常'.encode('utf-8'))")
+        assert RunCommand().execute(command=command) == "轴承 ✓ 正常"
+
+    def test_undecodable_output_is_not_dropped(self, tmp_path: Path) -> None:
+        command = _python(tmp_path, r"import sys; sys.stdout.buffer.write(b'before \xff\xfe after')")
+        result = RunCommand().execute(command=command)
+        assert result.startswith("before ")
+        assert result.endswith(" after")
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows console code pages")
+    def test_windows_code_page_output_mixed_with_utf8_is_readable(self, tmp_path: Path) -> None:
+        try:
+            native = "诊断".encode("oem")
+        except UnicodeEncodeError:
+            pytest.skip("OEM code page cannot represent Chinese")
+        command = _python(tmp_path, (
+            f"import sys; sys.stdout.buffer.write({native!r} + b'\\n' + '轴承'.encode('utf-8'))"
+        ))
+        assert RunCommand().execute(command=command) == "诊断\n轴承"
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows environment variables")
+    def test_powershell_starts(self) -> None:
+        assert RunCommand().execute(command='powershell -NoProfile -Command "Write-Output ok"') == "ok"
+        assert os.path.isdir(RunCommand().execute(command="echo %TEMP%"))

@@ -165,7 +165,7 @@ mechdiag-agent doctor --dev
 
 - `agent/control/` 统一管理当前 `mode` 与 pending interaction，状态写入 `memory/control/state.json`
 - `agent/permissions/` 统一评估工具风险，当前三种模式为：
-  - `ask_before_edit`：默认模式；读操作直接执行，普通编辑可执行，危险/不确定/破坏性/高影响操作先进入 AskCard 审批。
+  - `ask_before_edit`：默认模式；读操作直接执行；写文件仅 `notes/`、`outputs/`、`reports/` 和根目录的 `.md` / `.csv` 产出（项目说明文档除外）免审批，按解析后的真实路径判断；其余写入及危险/不确定/破坏性/高影响操作先进入 AskCard 审批。
   - `auto`：最高自动权限；工具层不主动审批，但仍受路径安全、schema 校验和工具自身异常保护约束。
   - `plan`：临时计划模式；只读探索 + `ask_user` + `propose_plan`，批准或取消后恢复进入 Plan 前的模式。
 - `ask_user` / `propose_plan` 会生成有效 tool result，占位为 waiting，并抛出内部 `TurnPaused`
@@ -177,7 +177,7 @@ mechdiag-agent doctor --dev
 
 ### 5.6 Chat 行为流持久化
 
-- `agent/runtime/RuntimeEventStore` 把活跃 WebUI runtime 事件 append 到 `memory/runtime/events.jsonl`，旧事件轮转到 `memory/runtime/archive/YYYY-MM.jsonl.gz`，索引写入 `memory/runtime/index.json`
+- `agent/runtime/RuntimeEventStore` 把活跃 WebUI runtime 事件 append 到 `memory/runtime/events.jsonl`，旧事件轮转到 `memory/runtime/archive/YYYY-MM.jsonl.gz`，索引 `memory/runtime/index.json` 只在轮转时刷新；`append` 每个流式 token 都会调用，必须保持 O(1)，不要在其中重读日志或写索引
 - 每个用户 turn 生成 `turn_id`，写入 `history.jsonl`、checkpoint 上下文和所有 runtime 事件
 - `/api/bootstrap.runtime.events` 只返回未压缩 turn 的事件；`useRuntime.ts` 用它重建工具调用轨迹、AskCard、PlanCard 与错误状态
 - Chat turn、Scheduler run 与 Watchlist 手动检查会登记到 `agent/runtime/active.py` 的进程内 active task registry；`POST /api/runtime/stop`、WebUI 停止按钮和 `/stop` 共用它取消当前可见任务，并发出 `runtime_task_cancelled`
@@ -369,7 +369,7 @@ mechdiag-agent doctor --dev
 - 小改动优先最小 patch，不做无关重构。
 - 涉及行为变化时，必须同时更新 README 或本文件对应章节。
 - 做完改动至少做一次“路径验证”：能启动、能发消息、关键 API 不 500。
-- Python 质量门禁优先使用 `.venv/bin/python -m pip install -r requirements-dev.txt` 后执行 `make check`；局部调试可拆开跑 `git diff --check`、`.venv/bin/python -m ruff check agent tests`、`.venv/bin/python -m pytest -q`、`npm --prefix webui run build`，但提交前以 `make check` 为准。
+- Python 质量门禁优先使用 `.venv/bin/python -m pip install -r requirements-dev.txt` 后执行 `make check`；局部调试可拆开跑 `git diff --check`、`.venv/bin/python -m ruff check agent tests`、`.venv/bin/python -m pytest -q`、`npm --prefix webui test`、`npm --prefix webui run build`，但提交前以 `make check` 为准。
 - 若发现代码与 README 不一致，以“当前代码行为”为准并回写文档。
 
 ## 13. 项目素材生成规范（imagegen）

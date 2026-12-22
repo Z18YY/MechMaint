@@ -27,5 +27,8 @@ echo "== ruff =="
 echo "== pytest =="
 "$PYTHON_BIN" -m pytest -q
 
+echo "== webui test =="
+npm --prefix webui test
+
 echo "== webui build =="
 npm --prefix webui run build
