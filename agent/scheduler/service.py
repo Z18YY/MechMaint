@@ -226,12 +226,7 @@ class SchedulerService:
             return False
         if not force and not job.enabled:
             return False
-        data = self.store.load()
-        live = next((item for item in data.jobs if item.id == job.id), None)
-        if live is None:
-            return False
-        await self._execute_job(live, data, manual=True)
-        self.store.save(data)
+        await self._execute_job(job, manual=True)
         if self._running:
             self._arm_timer()
         return True
@@ -290,6 +285,10 @@ class SchedulerService:
     def _arm_timer_on_loop(self) -> None:
         if not self._running:
             return
+        if self._timer_active:
+            # Jobs run inside the timer task, so cancelling it would kill them.
+            # _on_timer re-arms with fresh store data once they finish.
+            return
         if self._timer_task:
             self._timer_task.cancel()
         next_wake = self._next_wake_ms()
@@ -318,23 +317,20 @@ class SchedulerService:
         self._timer_active = True
         try:
             current = self.time_func()
-            due = [
-                job for job in data.jobs
-                if job.enabled and job.state.next_run_at_ms and current >= job.state.next_run_at_ms
-            ]
-            for job in due:
-                await self._execute_job(job, data)
+            for due_id in [job.id for job in data.jobs if self._is_due(job, current)]:
+                # An earlier job in this batch may have removed or changed this one.
+                job = self.store.get_job(due_id)
+                if job is not None and self._is_due(job, current):
+                    await self._execute_job(job)
         finally:
             self._timer_active = False
         self._arm_timer()
 
-    async def _execute_job(
-        self,
-        job: SchedulerJob,
-        data: SchedulerStoreData,
-        *,
-        manual: bool = False,
-    ) -> None:
+    @staticmethod
+    def _is_due(job: SchedulerJob, current: int) -> bool:
+        return bool(job.enabled and job.state.next_run_at_ms and current >= job.state.next_run_at_ms)
+
+    async def _execute_job(self, job: SchedulerJob, *, manual: bool = False) -> None:
         start = self.time_func()
         error: str | None = None
         status = SchedulerStatus.OK.value
@@ -343,7 +339,7 @@ class SchedulerService:
         job.state.last_error = None
         job.state.next_run_at_ms = None
         job.updated_at_ms = start
-        self.store.save(data)
+        self.store.upsert_job(job)
         await self._emit(runtime_events.scheduler_run_start(job.to_dict()))
         try:
             if self.on_job:
@@ -358,6 +354,10 @@ class SchedulerService:
             logger.error("Scheduler: job '{}' failed: {}", job.name, exc)
 
         end = self.time_func()
+        # Record the result on the stored job so edits made during the run survive.
+        ran_schedule = job.schedule
+        stored = self.store.get_job(job.id)
+        job = stored or job
         job.state.record_run(
             run_at_ms=start,
             status=status,
@@ -366,16 +366,19 @@ class SchedulerService:
         )
         job.updated_at_ms = end
 
-        if job.schedule.kind == "at" and not manual:
-            if job.delete_after_run:
-                data.jobs = [item for item in data.jobs if item.id != job.id]
-            else:
-                job.enabled = False
-                job.state.next_run_at_ms = None
+        delete = False
+        if job.schedule.kind == "at" and not manual and job.schedule == ran_schedule:
+            delete = job.delete_after_run
+            job.enabled = False
+            job.state.next_run_at_ms = None
         elif job.enabled:
             job.state.next_run_at_ms = compute_next_run_ms(job.schedule, self.time_func())
         else:
             job.state.next_run_at_ms = None
+        if delete:
+            self.store.remove_job(job.id)
+        elif stored is not None:
+            self.store.upsert_job(job)
         if status == SchedulerStatus.ERROR.value:
             await self._emit(
                 runtime_events.scheduler_run_error(job.to_dict(), error=error or "unknown error")
@@ -386,7 +389,6 @@ class SchedulerService:
             )
         else:
             await self._emit(runtime_events.scheduler_run_done(job.to_dict()))
-        self.store.save(data)
 
     def _mark_stale_running(self, data: SchedulerStoreData) -> None:
         current = self.time_func()

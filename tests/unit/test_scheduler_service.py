@@ -311,3 +311,165 @@ def test_run_job_emits_start_and_done_events(tmp_path: Path) -> None:
 
     assert [event["event"] for event in events] == ["scheduler_run_start", "scheduler_run_done"]
     assert all(event["job"]["id"] == job.id for event in events)
+
+
+def _run_until_finished(service: SchedulerService, names: set[str], start_jobs) -> list[tuple[str, str]]:
+    """Run the live timer until every named job reports a terminal event."""
+    terminal: list[tuple[str, str]] = []
+
+    async def exercise() -> None:
+        finished = asyncio.Event()
+
+        async def sink(event: dict) -> None:
+            if event["event"] != "scheduler_run_start":
+                terminal.append((event["job"]["name"], event["event"]))
+                if {name for name, _ in terminal} >= names:
+                    finished.set()
+
+        service.event_sink = sink
+        await service.start()
+        try:
+            start_jobs()
+            await asyncio.wait_for(finished.wait(), 5)
+        finally:
+            service.stop()
+
+    asyncio.run(exercise())
+    return terminal
+
+
+def test_adding_job_during_timer_run_does_not_cancel_it(tmp_path: Path) -> None:
+    clock = FakeClock()
+
+    def add_due(name: str) -> None:
+        service.add_job(
+            name=name,
+            schedule=SchedulerSchedule(kind="at", at_ms=clock.value + 1),
+            payload=SchedulerPayload(message="hello"),
+        )
+        clock.advance(1)
+
+    async def on_job(job) -> None:
+        if job.name == "long":
+            _add_hourly(service, "unrelated")
+            await asyncio.sleep(0.02)
+
+    service = make_service(tmp_path, clock=clock, on_job=on_job)
+
+    terminal = _run_until_finished(service, {"long"}, lambda: add_due("long"))
+
+    assert terminal == [("long", "scheduler_run_done")]
+
+
+def test_job_added_during_timer_run_is_scheduled_afterwards(tmp_path: Path) -> None:
+    clock = FakeClock()
+
+    def add_due(name: str) -> None:
+        service.add_job(
+            name=name,
+            schedule=SchedulerSchedule(kind="at", at_ms=clock.value + 1),
+            payload=SchedulerPayload(message="hello"),
+        )
+        clock.advance(1)
+
+    async def on_job(job) -> None:
+        if job.name == "long":
+            add_due("follow-up")
+
+    service = make_service(tmp_path, clock=clock, on_job=on_job)
+
+    terminal = _run_until_finished(service, {"long", "follow-up"}, lambda: add_due("long"))
+
+    assert terminal == [("long", "scheduler_run_done"), ("follow-up", "scheduler_run_done")]
+
+
+def _add_hourly(service: SchedulerService, name: str):
+    return service.add_job(
+        name=name,
+        schedule=SchedulerSchedule(kind="every", every_ms=3_600_000),
+        payload=SchedulerPayload(message="hello"),
+    )
+
+
+def test_job_added_during_run_is_kept(tmp_path: Path) -> None:
+    async def on_job(_job) -> None:
+        _add_hourly(service, "added")
+
+    service = make_service(tmp_path, on_job=on_job)
+    job = _add_hourly(service, "running")
+
+    assert asyncio.run(service.run_job(job.id))
+
+    assert {item.name for item in service.list_jobs()} == {"running", "added"}
+
+
+def test_job_removed_during_its_run_stays_removed(tmp_path: Path) -> None:
+    async def on_job(job) -> None:
+        service.remove_job(job.id)
+
+    service = make_service(tmp_path, on_job=on_job)
+    job = _add_hourly(service, "running")
+
+    assert asyncio.run(service.run_job(job.id))
+
+    assert service.get_job(job.id) is None
+
+
+def test_edits_made_during_run_are_kept_with_the_run_result(tmp_path: Path) -> None:
+    async def on_job(job) -> None:
+        service.update_job(job.id, name="renamed")
+        service.enable_job(job.id, False)
+
+    service = make_service(tmp_path, on_job=on_job)
+    job = _add_hourly(service, "running")
+
+    assert asyncio.run(service.run_job(job.id))
+    loaded = service.get_job(job.id)
+
+    assert loaded is not None
+    assert loaded.name == "renamed"
+    assert loaded.enabled is False
+    assert loaded.state.next_run_at_ms is None
+    assert loaded.state.last_status == SchedulerStatus.OK.value
+
+
+def test_one_shot_job_rescheduled_during_run_keeps_new_time(tmp_path: Path) -> None:
+    clock = FakeClock()
+    new_time = clock.value + 90_000
+
+    async def on_job(job) -> None:
+        service.update_job(job.id, schedule=SchedulerSchedule(kind="at", at_ms=new_time))
+
+    service = make_service(tmp_path, clock=clock, on_job=on_job)
+    job = service.add_job(
+        name="once",
+        schedule=SchedulerSchedule(kind="at", at_ms=clock.value + 10),
+        payload=SchedulerPayload(message="hello"),
+        delete_after_run=True,
+    )
+    clock.advance(20)
+
+    asyncio.run(service._on_timer())
+    loaded = service.get_job(job.id)
+
+    assert loaded is not None
+    assert loaded.enabled is True
+    assert loaded.state.next_run_at_ms == new_time
+
+
+def test_due_job_removed_by_an_earlier_job_does_not_run(tmp_path: Path) -> None:
+    clock = FakeClock()
+    calls: list[str] = []
+
+    async def on_job(job) -> None:
+        calls.append(job.name)
+        service.remove_job(second.id)
+
+    service = make_service(tmp_path, clock=clock, on_job=on_job)
+    _add_hourly(service, "first")
+    second = _add_hourly(service, "second")
+    clock.advance(3_600_000)
+
+    asyncio.run(service._on_timer())
+
+    assert calls == ["first"]
